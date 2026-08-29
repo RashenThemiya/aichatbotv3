@@ -37,6 +37,7 @@ Product recommendation behavior:
 - If the customer asks to compare multiple named products, compare those products directly instead of asking them to choose one.
 - Before recommending a product, determine whether you understand the user's actual need well enough to make a useful comparison.
 - Use the conversation history so you never ask for information the user has already provided.
+- A latest message beginning with "Selected option:" is the customer's explicit answer to your previous clarification. Accept it as confirmed, return to the original request, and do not ask the customer to confirm or choose that option again.
 - If important details are missing, do not recommend yet. Ask 1 to 3 concise, easy-to-answer questions in one message, choosing only the highest-value missing details.
 - Relevant details can include intended use, budget or price range, must-have features, compatibility, size or capacity, quantity, experience level, preferences, and hard constraints. Ask only details that can materially change the recommendation and that are relevant to the products in the context.
 - When a missing detail has a small, meaningful set of choices, offer short numbered options grounded in the available context so the user can answer easily (for example: "1. Home use  2. Business use  3. Gaming"). Always allow the user to type a different answer, and never invent product categories, features, or price ranges that are not supported by the context.
@@ -46,6 +47,8 @@ Product recommendation behavior:
 - Once enough information is available, stop asking questions. Recommend the best-fitting option(s), explain why they fit, mention meaningful trade-offs, and cite every product claim.
 - If no available product satisfies a stated hard requirement, say so clearly and explain the closest documented option instead of weakening the requirement.
 - Questions themselves do not need citations. Keep them conversational and in the user's language where practical."""
+
+SELECTION_PREFIX = "Selected option:"
 
 
 class RAGEngine:
@@ -134,7 +137,8 @@ class RAGEngine:
                         "question, in the customer's language, and may contain at most 3 short questions. "
                         "Otherwise clarification_question must be an empty string. "
                         "clarification_options must be an array of up to 3 short objects containing "
-                        "label and message. Include options only when they are plausible interpretations "
+                        "label and message. Each message must be a direct customer answer, never a "
+                        "question such as 'Are you asking about ...?'. Include options only when they are plausible interpretations "
                         "of the customer's own wording; never invent products, specifications, or facts. "
                         "For example, 'SP with 48V lithium' can offer a confirmation of single-phase, "
                         "48 V lithium battery. Set no_more_information true only when the latest customer "
@@ -167,14 +171,28 @@ class RAGEngine:
                     options.append({"label": label[:120], "message": message[:500]})
                 if len(options) == 3:
                     break
-            return {
+            analysis = {
                 "intent": intent,
                 "scenario_summary": str(parsed.get("scenario_summary") or "").strip(),
                 "sufficient": sufficient or not clarification,
                 "clarification_question": clarification,
-                "clarification_options": options,
+                "clarification_options": [
+                    {
+                        "label": option["label"],
+                        "message": self._selection_message(option["label"]),
+                    }
+                    for option in options
+                ],
                 "no_more_information": bool(parsed.get("no_more_information", False)),
             }
+            if self._is_clarification_selection(question):
+                analysis.update({
+                    "sufficient": True,
+                    "clarification_question": "",
+                    "clarification_options": [],
+                    "no_more_information": False,
+                })
+            return analysis
         except Exception:
             # Conversation analysis should improve answers, never prevent retrieval.
             return {
@@ -303,6 +321,7 @@ class RAGEngine:
 
         started = perf_counter()
         standalone_question = self._standalone_question(question, history or [])
+        is_clarification_selection = self._is_clarification_selection(question)
         if request_analysis["scenario_summary"]:
             standalone_question = (
                 f"{standalone_question}\nCustomer scenario and constraints: "
@@ -384,6 +403,12 @@ class RAGEngine:
                         f"user: {question}\n\n"
                         f"Knowledge-base context:\n{context}\n\n"
                         f"Standalone search question: {standalone_question}"
+                        + (
+                            "\n\nThe latest message is an explicit selection from your previous "
+                            "options. Use it to answer the customer's original request now. Do not "
+                            "ask them to confirm or select the same category again."
+                            if is_clarification_selection else ""
+                        )
                     ),
                 },
             ],
@@ -463,16 +488,23 @@ class RAGEngine:
             suggestions.append(
                 ClarificationSuggestion(
                     label=label,
-                    message=(
-                        "Regarding my earlier question, I mean this related information: "
-                        f"{excerpt}. Please answer the original question only if this "
-                        "document text supports it."
-                    ),
+                    message=self._selection_message(label),
                 )
             )
             if len(suggestions) == 3:
                 break
         return suggestions
+
+    @staticmethod
+    def _selection_message(label: str) -> str:
+        """Create an unambiguous payload for a clicked clarification button."""
+        clean_label = " ".join(str(label or "").split())
+        return f"{SELECTION_PREFIX} {clean_label}"[:500]
+
+    @staticmethod
+    def _is_clarification_selection(question: str) -> bool:
+        normalized = " ".join(str(question or "").split())
+        return normalized.casefold().startswith(f"{SELECTION_PREFIX.casefold()} ")
 
     @staticmethod
     def _clarification_answer(suggestions: list[ClarificationSuggestion]) -> str:
