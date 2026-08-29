@@ -7,6 +7,7 @@ const Company = require("../models/Company");
 const Conversation = require("../models/Conversation");
 const ragClient = require("../services/ragClient");
 const { preprocessUserMessage } = require("../services/messagePreprocessor");
+const { processSaleCaptureTurn } = require("../services/saleCapture");
 const { verifyGoogleIdToken } = require("../services/googleAuth");
 const { verifyExternalUserToken } = require("../services/externalUserAuth");
 const { canAccessCompany } = require("../middleware/auth");
@@ -334,6 +335,47 @@ router.post("/", async (req, res) => {
 
     const originalMessage = message.trim();
     conversation.messages.push({ role: "user", content: originalMessage });
+
+    const saleCaptureResult = await processSaleCaptureTurn({
+      conversation,
+      message: originalMessage,
+      companyId: company._id,
+      channel: "web",
+      customer: {
+        name: customerName || conversation.customerName,
+        phone: customerPhone || conversation.customerPhone,
+        email: customerEmail || conversation.customerEmail,
+      },
+    });
+
+    if (saleCaptureResult.handled) {
+      conversation.messages.push({
+        role: "assistant",
+        content: saleCaptureResult.answer,
+      });
+
+      await conversation.save();
+
+      return res.json({
+        sessionId: sid,
+        answer: saleCaptureResult.answer,
+        sources: [],
+        suggestions: [],
+        conversationId: conversation._id,
+        saleRequest: saleCaptureResult.saleRequest
+          ? {
+              id: saleCaptureResult.saleRequest._id,
+              status: saleCaptureResult.saleRequest.status,
+            }
+          : null,
+        diagnostics: {
+          timingsMs: {
+            backendTotal: nowMs() - requestStarted,
+          },
+          cache: { hit: false },
+        },
+      });
+    }
 
     const preprocessStarted = nowMs();
     const preprocessed = await preprocessUserMessage(originalMessage);

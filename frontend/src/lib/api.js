@@ -202,6 +202,21 @@ export const api = {
     history: (companyId, sessionId) =>
       request(`/api/companies/${companyId}/chat/history/${sessionId}`),
   },
+  sales: {
+    list: (companyId, { status = "", search = "" } = {}) => {
+      const params = new URLSearchParams();
+      if (status) params.set("status", status);
+      if (search) params.set("search", search);
+      const query = params.toString() ? `?${params.toString()}` : "";
+      return request(`/api/companies/${companyId}/sales${query}`);
+    },
+    updateStatus: (companyId, saleId, status) =>
+      request(`/api/companies/${companyId}/sales/${saleId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      }),
+  },
 };
 
 export function formatDate(value) {

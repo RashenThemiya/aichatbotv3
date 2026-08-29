@@ -12,6 +12,7 @@ import {
   RefreshCcw,
   Search,
   Send,
+  ShoppingCart,
   Trash2,
   Upload,
   Users,
@@ -134,6 +135,9 @@ export default function App() {
   const [conversations, setConversations] = useState([]);
   const [conversationSearch, setConversationSearch] = useState("");
   const [selectedConversation, setSelectedConversation] = useState(null);
+  const [sales, setSales] = useState([]);
+  const [salesSearch, setSalesSearch] = useState("");
+  const [salesStatus, setSalesStatus] = useState("");
   const [companyForm, setCompanyForm] = useState(emptyCompanyForm);
   const [showCompanyModal, setShowCompanyModal] = useState(false);
   const [editingCompany, setEditingCompany] = useState(false);
@@ -169,6 +173,7 @@ export default function App() {
     whatsapp: false,
     sms: false,
     conversations: false,
+    sales: false,
     auth: false,
     admins: false,
   });
@@ -189,6 +194,7 @@ export default function App() {
         { id: "documents", label: "Document Management", icon: FileText },
         { id: "whatsapp", label: "WhatsApp Integration", icon: MessageSquare },
         { id: "sms", label: "SMS Integration", icon: MessageSquare },
+        { id: "sales", label: "Sales Requests", icon: ShoppingCart },
         { id: "history", label: "Chat History", icon: History },
         { id: "help", label: "Widget Help", icon: Search },
       ];
@@ -197,6 +203,7 @@ export default function App() {
     { id: "documents", label: "Document Management", icon: FileText },
     { id: "whatsapp", label: "WhatsApp Integration", icon: MessageSquare },
     { id: "sms", label: "SMS Integration", icon: MessageSquare },
+    { id: "sales", label: "Sales Requests", icon: ShoppingCart },
     { id: "chat", label: "Chat Test", icon: MessageSquare },
     { id: "history", label: "Chat History", icon: History },
     { id: "help", label: "Widget Help", icon: Search },
@@ -276,6 +283,17 @@ export default function App() {
     }
     const result = await runTask("conversations", () => api.chat.conversations(companyId, search));
     if (result) setConversations(result);
+  }
+
+  async function loadSales(companyId = selectedId, status = salesStatus, search = salesSearch) {
+    if (!companyId) {
+      setSales([]);
+      return;
+    }
+    const result = await runTask("sales", () =>
+      api.sales.list(companyId, { status, search })
+    );
+    if (result) setSales(result);
   }
 
   async function loadWhatsAppIntegration(companyId = selectedId) {
@@ -375,10 +393,13 @@ export default function App() {
     if (selectedId) {
       loadDocuments(selectedId);
       loadConversations(selectedId);
+      loadSales(selectedId, "", "");
       loadWhatsAppIntegration(selectedId);
       loadSmsIntegration(selectedId);
       setSelectedConversation(null);
       setConversationSearch("");
+      setSalesSearch("");
+      setSalesStatus("");
       setChatResult(null);
       setWidgetKeyResult(null);
       setWidgetApiKeyInput("");
@@ -421,6 +442,7 @@ export default function App() {
     setSelectedId("");
     setDocuments([]);
     setConversations([]);
+    setSales([]);
     setSelectedConversation(null);
     setWidgetKeyResult(null);
     setWidgetApiKeyInput("");
@@ -527,6 +549,7 @@ export default function App() {
     setActiveSection("dashboard");
     setDocuments([]);
     setConversations([]);
+    setSales([]);
     setSelectedConversation(null);
     setChatResult(null);
     setWidgetKeyResult(null);
@@ -1220,6 +1243,31 @@ ${widgetScriptSrc()}`;
       api.chat.history(selectedCompany._id, sessionId)
     );
     if (result) setSelectedConversation(result);
+  }
+
+  async function handleSalesSearch(event) {
+    event.preventDefault();
+    await loadSales(selectedId, salesStatus, salesSearch.trim());
+  }
+
+  async function handleClearSalesFilters() {
+    setSalesSearch("");
+    setSalesStatus("");
+    await loadSales(selectedId, "", "");
+  }
+
+  async function handleUpdateSaleStatus(saleId, status) {
+    if (!selectedCompany || !saleId) return;
+    const result = await runTask(
+      "sales",
+      () => api.sales.updateStatus(selectedCompany._id, saleId, status),
+      "Sale status updated"
+    );
+    if (result) {
+      setSales((current) =>
+        current.map((sale) => (sale._id === saleId ? { ...sale, status: result.status } : sale))
+      );
+    }
   }
 
   async function handleCreateAdmin(event) {
@@ -2813,6 +2861,104 @@ ${widgetScriptSrc()}`;
                   </div>
                 </div>
               </section>
+              )}
+
+              {activeSection === "sales" && (
+                <section className="bg-white border rounded border-slate-200">
+                  <div className="flex flex-col gap-3 px-4 py-3 border-b border-slate-200 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="flex items-center gap-2">
+                      <ShoppingCart size={18} />
+                      <h2 className="font-semibold text-slate-950">Sales Requests</h2>
+                    </div>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <form className="flex min-w-0 gap-2" onSubmit={handleSalesSearch}>
+                        <select
+                          className="h-9 rounded border border-slate-200 bg-white px-3 text-sm text-slate-900"
+                          value={salesStatus}
+                          onChange={(event) => setSalesStatus(event.target.value)}
+                        >
+                          <option value="">All status</option>
+                          <option value="new">new</option>
+                          <option value="contacted">contacted</option>
+                          <option value="confirmed">confirmed</option>
+                          <option value="completed">completed</option>
+                          <option value="cancelled">cancelled</option>
+                        </select>
+                        <input
+                          className="h-9 min-w-0 rounded border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none sm:w-72"
+                          value={salesSearch}
+                          onChange={(event) => setSalesSearch(event.target.value)}
+                          placeholder="Search name, phone, item"
+                        />
+                        <SecondaryButton type="submit" disabled={loading.sales}>
+                          Search
+                        </SecondaryButton>
+                        {(salesSearch.trim() || salesStatus) && (
+                          <SecondaryButton type="button" onClick={handleClearSalesFilters}>
+                            Clear
+                          </SecondaryButton>
+                        )}
+                      </form>
+                      <IconButton title="Refresh sales" onClick={() => loadSales()}>
+                        <RefreshCcw size={16} />
+                      </IconButton>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full text-sm divide-y divide-slate-200">
+                      <thead className="text-xs font-semibold tracking-wide text-left uppercase bg-slate-50 text-slate-500">
+                        <tr>
+                          <th className="px-4 py-3">Customer</th>
+                          <th className="px-4 py-3">Request</th>
+                          <th className="px-4 py-3">Location</th>
+                          <th className="px-4 py-3">Channel</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3">Created</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {sales.length === 0 ? (
+                          <tr>
+                            <td className="px-4 py-8 text-center text-slate-500" colSpan={6}>
+                              No sales requests yet.
+                            </td>
+                          </tr>
+                        ) : (
+                          sales.map((sale) => (
+                            <tr key={sale._id}>
+                              <td className="px-4 py-3">
+                                <div className="font-semibold text-slate-900">{sale.customerName || "-"}</div>
+                                <div className="text-xs text-slate-500">{sale.customerPhone || sale.customerEmail || "-"}</div>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="font-medium text-slate-900">{sale.requestedItem}</div>
+                                <div className="text-xs text-slate-500">Qty: {sale.quantity}</div>
+                                {sale.note && <div className="mt-1 text-xs text-slate-500">Note: {sale.note}</div>}
+                              </td>
+                              <td className="px-4 py-3 text-slate-600">{sale.deliveryLocation}</td>
+                              <td className="px-4 py-3 text-slate-600">{sale.channel}</td>
+                              <td className="px-4 py-3">
+                                <select
+                                  className="h-8 rounded border border-slate-200 bg-white px-2 text-xs text-slate-900"
+                                  value={sale.status}
+                                  onChange={(event) => handleUpdateSaleStatus(sale._id, event.target.value)}
+                                  disabled={loading.sales}
+                                >
+                                  <option value="new">new</option>
+                                  <option value="contacted">contacted</option>
+                                  <option value="confirmed">confirmed</option>
+                                  <option value="completed">completed</option>
+                                  <option value="cancelled">cancelled</option>
+                                </select>
+                              </td>
+                              <td className="px-4 py-3 text-slate-600">{formatDate(sale.createdAt)}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
               )}
 
               {activeSection === "help" && (

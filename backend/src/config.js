@@ -10,6 +10,7 @@ function parseCsvEnv(value) {
 module.exports = {
   port: process.env.PORT || 3000,
   mongodbUri: process.env.MONGODB_URI || "mongodb://localhost:27017/rag_chatbot",
+  mongodbDbName: process.env.MONGODB_DB_NAME || "",
   ragServiceUrl: process.env.RAG_SERVICE_URL || "http://localhost:8000",
   uploadDir: process.env.UPLOAD_DIR || "./uploads",
   jwtSecret: process.env.JWT_SECRET || "change-this-dev-secret",

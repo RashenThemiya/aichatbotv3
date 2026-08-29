@@ -14,6 +14,7 @@ const adminUsersRouter = require("./routes/adminUsers");
 const companiesRouter = require("./routes/companies");
 const documentsRouter = require("./routes/documents");
 const chatRouter = require("./routes/chat");
+const salesRouter = require("./routes/sales");
 const whatsappIntegrationsRouter = require("./routes/whatsappIntegrations");
 const smsIntegrationsRouter = require("./routes/smsIntegrations");
 const whatsappRoutes = require("./modules/whatsapp/whatsapp.routes");
@@ -51,6 +52,7 @@ app.use("/api/admin-users", requireAuth, adminUsersRouter);
 app.use("/api/companies", requireAuth, companiesRouter);
 app.use("/api/companies/:companyId/documents", requireAuth, documentsRouter);
 app.use("/api/companies/:companyId/chat", requireAuth, chatRouter);
+app.use("/api/companies/:companyId/sales", requireAuth, salesRouter);
 app.use("/widget/companies/:companyId/chat", chatRouter);
 app.use("/api/companies/:companyId/whatsapp-integration", whatsappIntegrationsRouter);
 app.use("/api/companies/:companyId/sms-integration", requireAuth, smsIntegrationsRouter);
@@ -71,6 +73,7 @@ async function start() {
   try {
     await mongoose.connect(config.mongodbUri, {
       serverSelectionTimeoutMS: 30000,
+      ...(config.mongodbDbName ? { dbName: config.mongodbDbName } : {}),
     });
     console.log("MongoDB connected");
 

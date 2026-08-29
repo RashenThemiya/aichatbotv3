@@ -36,6 +36,30 @@ const messageSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const saleCaptureSchema = new mongoose.Schema(
+  {
+    status: {
+      type: String,
+      enum: ["idle", "collecting"],
+      default: "idle",
+    },
+    step: {
+      type: String,
+      default: null,
+    },
+    draft: {
+      requestedItem: { type: String, default: "" },
+      quantity: { type: String, default: "" },
+      customerName: { type: String, default: "" },
+      customerPhone: { type: String, default: "" },
+      customerEmail: { type: String, default: "" },
+      deliveryLocation: { type: String, default: "" },
+      note: { type: String, default: "" },
+    },
+  },
+  { _id: false }
+);
+
 const conversationSchema = new mongoose.Schema(
   {
     companyId: {
@@ -62,6 +86,14 @@ const conversationSchema = new mongoose.Schema(
     messages: {
       type: [messageSchema],
       default: [],
+    },
+    saleCapture: {
+      type: saleCaptureSchema,
+      default: () => ({
+        status: "idle",
+        step: null,
+        draft: {},
+      }),
     },
   },
   { timestamps: true }
