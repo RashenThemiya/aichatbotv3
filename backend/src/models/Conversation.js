@@ -47,6 +47,11 @@ const saleCaptureSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    language: {
+      type: String,
+      enum: ["en", "si"],
+      default: "en",
+    },
     draft: {
       requestedItem: { type: String, default: "" },
       quantity: { type: String, default: "" },
@@ -92,6 +97,7 @@ const conversationSchema = new mongoose.Schema(
       default: () => ({
         status: "idle",
         step: null,
+        language: "en",
         draft: {},
       }),
     },

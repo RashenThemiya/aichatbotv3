@@ -2,6 +2,11 @@ const GREETING =
   /^(hi+!?|hey+!?|hello+!?|howdy|good\s+(morning|evening|afternoon)|greetings|how\s+are\s+you)\s*$/i;
 const THANKS = /^(thanks?|thank\s+you|thx|ty)\s*$/i;
 const GOODBYE = /^(bye+!?|goodbye|see\s+you|see\s+ya|cya)\s*$/i;
+const SINHALA_GREETING = /^(?:ආයුබෝවන්|හෙලෝ|හායි|කොහොමද|සුබ\s+(?:උදෑසනක්|සන්ධ්‍යාවක්))\s*[!?.]*$/u;
+const SINGLISH_GREETING = /^(?:ayubowan|kohomada)\s*[!?.]*$/i;
+const SINHALA_THANKS = /^(?:ස්තුතියි|බොහොම\s+ස්තුතියි)\s*[!?.]*$/u;
+const SINGLISH_THANKS = /^(?:sthuthi|stuti|bohoma\s+sthuthi)\s*[!?.]*$/i;
+const SINHALA_GOODBYE = /^(?:ගිහින්\s+එන්නම්|නැවත\s+හමුවෙමු|සුබ\s+දවසක්)\s*[!?.]*$/u;
 const INTRODUCTION_PATTERNS = [
   /^(?:(?:(?:hi+|hey+|hello+|good\s+(?:morning|afternoon|evening))[,\s]+)+)?(?:(?:i\s*am|i['’]?m|iam|this\s+is)\s+|my\s+name(?:\s+is)?\s+)([a-z][a-z .'-]{0,49})$/i,
   /^([a-z][a-z .'-]{0,49}?)\s+is\s+my\s+name$/i,
@@ -32,6 +37,18 @@ function normalizeForMatch(text) {
 function getSmallTalkReply(message) {
   const text = normalizeForMatch(message);
   if (!text) return null;
+
+  if (SINHALA_GREETING.test(text) || SINGLISH_GREETING.test(text)) {
+    return "ආයුබෝවන්! අද ඔබට උදව් කරන්නේ කොහොමද? අපගේ සහාය ලේඛන පිළිබඳ ඕනෑම දෙයක් අහන්න.";
+  }
+
+  if (SINHALA_THANKS.test(text) || SINGLISH_THANKS.test(text)) {
+    return "ඔබව සාදරයෙන් පිළිගන්නවා! තවත් උදව්වක් අවශ්‍ය නම් මට කියන්න.";
+  }
+
+  if (SINHALA_GOODBYE.test(text)) {
+    return "සුබ දවසක්! උදව්වක් අවශ්‍ය වූ විට නැවත පණිවිඩයක් එවන්න.";
+  }
 
   const introduction = INTRODUCTION_PATTERNS
     .map((pattern) => text.match(pattern))

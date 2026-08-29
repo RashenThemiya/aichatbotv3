@@ -10,6 +10,7 @@ function conversationAt(step, draft = {}) {
     saleCapture: {
       status: "collecting",
       step,
+      language: "en",
       draft,
     },
   };
@@ -115,4 +116,67 @@ test("a misspelled negative buying phrase does not continue ordering", async () 
   assert.equal(result.handled, false);
   assert.equal(result.exitedSaleCapture, true);
   assert.equal(conversation.saleCapture.status, "idle");
+});
+
+test("a Sinhala buying request starts a Sinhala order with the item extracted", async () => {
+  const conversation = {
+    customerName: "",
+    customerPhone: "",
+    saleCapture: { status: "idle", step: null, language: "en", draft: {} },
+  };
+
+  const result = await processSaleCaptureTurn({
+    conversation,
+    message: "මට කේක් එකක් ගන්න ඕන",
+  });
+
+  assert.equal(result.handled, true);
+  assert.equal(conversation.saleCapture.language, "si");
+  assert.equal(conversation.saleCapture.step, "quantity");
+  assert.equal(conversation.saleCapture.draft.requestedItem, "කේක් එකක්");
+  assert.match(result.answer, /කොපමණ/u);
+});
+
+test("Sinhala quantity is accepted and the workflow remains Sinhala", async () => {
+  const conversation = conversationAt("quantity", { requestedItem: "කේක්" });
+  conversation.saleCapture.language = "si";
+
+  const result = await processSaleCaptureTurn({
+    conversation,
+    message: "දෙකක්",
+  });
+
+  assert.equal(result.handled, true);
+  assert.equal(conversation.saleCapture.draft.quantity, "දෙකක්");
+  assert.equal(conversation.saleCapture.step, "name");
+  assert.match(result.answer, /නම/u);
+});
+
+test("Sinhala NO cancels an active order", async () => {
+  const conversation = conversationAt("quantity", { requestedItem: "කේක්" });
+  conversation.saleCapture.language = "si";
+
+  const result = await processSaleCaptureTurn({ conversation, message: "නැහැ" });
+
+  assert.equal(result.handled, true);
+  assert.equal(conversation.saleCapture.status, "idle");
+  assert.match(result.answer, /අවලංගු/u);
+});
+
+test("Sinhala no-note response skips the note instead of cancelling", async () => {
+  const conversation = conversationAt("note", {
+    requestedItem: "කේක්",
+    quantity: "දෙකක්",
+    customerName: "නදීෂා",
+    customerPhone: "0771234567",
+    deliveryLocation: "කොළඹ",
+  });
+  conversation.saleCapture.language = "si";
+
+  const result = await processSaleCaptureTurn({ conversation, message: "නැහැ" });
+
+  assert.equal(result.handled, true);
+  assert.equal(conversation.saleCapture.step, "confirmation");
+  assert.equal(conversation.saleCapture.draft.note, "");
+  assert.match(result.answer, /තහවුරු/u);
 });

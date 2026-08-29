@@ -46,7 +46,8 @@ Product recommendation behavior:
 - If the request is broad or ambiguous, start with the single most useful question. If several independent essentials are clearly missing, ask up to 3 together.
 - Once enough information is available, stop asking questions. Recommend the best-fitting option(s), explain why they fit, mention meaningful trade-offs, and cite every product claim.
 - If no available product satisfies a stated hard requirement, say so clearly and explain the closest documented option instead of weakening the requirement.
-- Questions themselves do not need citations. Keep them conversational and in the user's language where practical."""
+- Always answer in the language of the customer's latest message unless the customer explicitly asks for another language. For Sinhala-script questions, answer in natural Sinhala script. For romanized Sinhala (Singlish), answer in natural Sinhala script unless the customer requests a romanized reply. Retrieved English source text may be accurately explained in Sinhala; keep product names, codes, numbers, and citations unchanged.
+- Questions themselves do not need citations. Keep them conversational and natural in the customer's language."""
 
 SELECTION_PREFIX = "Selected option:"
 
@@ -96,7 +97,7 @@ class RAGEngine:
                 messages=[{
                     "role": "user",
                     "content": (
-                        "If this question is not English, translate it accurately into "
+                        "If this question is not English (including Sinhala or Singlish), translate it accurately into "
                         "English, preserving names, codes, and numbers. If it is already "
                         "English, repeat it unchanged. Return only the question.\n\n"
                         f"{question}"
@@ -530,7 +531,7 @@ class RAGEngine:
                     "content": (
                         "Rewrite the latest support question as one standalone question "
                         "using the conversation only to resolve references such as it, "
-                        "that, or they. Preserve the user's meaning and language. Return "
+                        "that, or they. Preserve the user's meaning, Sinhala/English language, and script. Return "
                         "only the rewritten question.\n\nConversation:\n"
                         + "\n".join(recent)
                         + f"\nuser: {question}"
@@ -554,6 +555,7 @@ class RAGEngine:
                     "role": "user",
                     "content": (
                         "Verify the draft answer strictly against the supplied context. "
+                        "Preserve the language of the draft answer, including Sinhala. "
                         "Remove or correct every unsupported factual claim. Preserve valid "
                         "[Source N] citations and do not add outside knowledge. If the "
                         "draft asks concise clarification questions and makes no product "

@@ -1,21 +1,63 @@
 const SaleRequest = require("../models/SaleRequest");
+const { detectLanguage } = require("./language");
 
 const SALE_TRIGGER_PATTERN =
-  /\b(order|buy|purchase|book|booking|reserve|reservation|place an order|i want to buy|i need to buy)\b/i;
-const YES_PATTERN = /^(yes|y|ok|okay|confirm|confirmed|sure|correct|go ahead)$/i;
-const NO_PATTERN = /^(no|n)$/i;
-const RESTART_PATTERN = /^(change|edit|restart)$/i;
-const CANCEL_PATTERN = /^(cancel|stop|exit|nevermind|never mind)$/i;
-const SKIP_PATTERN = /^(skip|none|no note|no notes|na|n\/a)$/i;
+  /\b(order|buy|purchase|book|booking|reserve|reservation|place an order|i want to buy|i need to buy)\b|(?:ඇණවුමක්|ඇණවුම්|මිලදී\s+ගන්න|ගන්න\s+(?:ඕන|අවශ්‍යයි))|\b(?:order\s+ekak|miladi\s+ganna|ganna\s+(?:oni|onee|one)|book\s+karanna)\b/iu;
+const YES_PATTERN = /^(?:yes|y|ok|okay|confirm|confirmed|sure|correct|go ahead|ඔව්|හරි|තහවුරුයි|ow|hari)$/iu;
+const NO_PATTERN = /^(?:no|n|නැහැ|නෑ|එපා|naha|nae|epa)$/iu;
+const RESTART_PATTERN = /^(?:change|edit|restart|නැවත|වෙනස් කරන්න|ayeth)$/iu;
+const CANCEL_PATTERN = /^(?:cancel|stop|exit|nevermind|never mind|අවලංගු|නවත්වන්න|එපා|awalangu|nawaththanna|epa)$/iu;
+const SKIP_PATTERN = /^(?:skip|none|no note|no notes|na|n\/a|නැහැ|නෑ|කිසිවක් නැහැ|naha|nae|mukuth naha)$/iu;
 const NEGATED_SALE_PATTERN =
-  /\b(?:i\s+)?(?:do\s*n[o']?t|don'?t|no|not)\s+(?:need|nee\s*d|want)\s+to\s+(?:order|buy|purchase|book)\b/i;
+  /\b(?:i\s+)?(?:do\s*n[o']?t|don'?t|no|not)\s+(?:need|nee\s*d|want)\s+to\s+(?:order|buy|purchase|book)\b|(?:ගන්න|ඇණවුම් කරන්න)\s+(?:එපා|අවශ්‍ය නැහැ)|\b(?:ganna|order karanna)\s+(?:epa|one naha)\b/iu;
 const LEAVE_SALE_PATTERN =
-  /\b(?:don'?t|do not|not)\s+(?:want|need)\s+to\s+(?:order|buy|purchase|book)\b|\bnot\s+(?:an?\s+)?order\b|^(?:no[,.!]?\s+)?(?:just\s+)?(?:i\s*n?need|i\s+want|need|want)\s+to\s+(?:know|ask)\b/i;
+  /\b(?:don'?t|do not|not)\s+(?:want|need)\s+to\s+(?:order|buy|purchase|book)\b|\bnot\s+(?:an?\s+)?order\b|^(?:no[,.!]?\s+)?(?:just\s+)?(?:i\s*n?need|i\s+want|need|want)\s+to\s+(?:know|ask)\b|(?:මට|මම).*(?:දැනගන්න|අහන්න).*(?:ඕන|අවශ්‍යයි)|\bmata\b.*\b(?:danaganna|ahanna)\b.*\b(?:oni|onee|one)\b/iu;
 const QUESTION_PATTERN =
-  /^(?:(?:please|pls|plz|plaes)\s+)?(?:answer|explain|tell\s+me)\b|^(?:what|why|how|when|where|which|who|can|could|would|should|do|does|is|are)\b/i;
-const GREETING_PATTERN = /^(?:hi|hello|hey|good\s+(?:morning|afternoon|evening))\b[!.?]*$/i;
+  /^(?:(?:please|pls|plz|plaes)\s+)?(?:answer|explain|tell\s+me)\b|^(?:what|why|how|when|where|which|who|can|could|would|should|do|does|is|are)\b|^(?:මොකක්|මොනවා|ඇයි|කොහොමද|කවදා|කොහෙද|කවුද|පුළුවන්ද|කියන්න)|^(?:mokak|monawada|ai|kohomada|kawadada|koheda|kawda|puluwanda|kiyanna)\b/iu;
+const GREETING_PATTERN = /^(?:(?:hi|hello|hey|good\s+(?:morning|afternoon|evening)|ayubowan|kohomada)\b|(?:ආයුබෝවන්|හෙලෝ|හායි|කොහොමද))[!.?]*$/iu;
 const QUANTITY_PATTERN =
-  /(?:\b\d+(?:\.\d+)?\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|single|pair|couple)\b)/i;
+  /(?:\b\d+(?:\.\d+)?\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|single|pair|couple|eka|dekak|thunak|hatharak|pahak|dahayak)\b|(?:එකක්|දෙකක්|තුනක්|හතරක්|පහක්|හයක්|හතක්|අටක්|නවයක්|දහයක්|දුසිමක්))/iu;
+
+const COPY = {
+  en: {
+    cancelled: "Sale request cancelled. You can ask another question anytime.",
+    item: "Great. What product or service would you like to buy?",
+    quantity: "How many do you need? You can type quantity or package details.",
+    name: "Please share your name.",
+    phone: "Please share your phone number for confirmation.",
+    location: "Please share delivery address or service location.",
+    note: "Any extra note? Reply SKIP if none.",
+    exitHint: "Reply CANCEL at any time to leave ordering.",
+    invalidItem: "Please enter the product or service name, or reply CANCEL to leave ordering.",
+    invalidQuantity: "Please enter a valid quantity, for example 1, 2, or one dozen. Reply CANCEL to leave ordering.",
+    invalidName: "Please enter a valid name, or reply CANCEL to leave ordering.",
+    invalidPhone: "Please enter a valid phone number with 7 to 15 digits, or reply CANCEL to leave ordering.",
+    invalidLocation: "Please enter a valid delivery address or service location, or reply CANCEL to leave ordering.",
+    confirmed: "Thank you. Your request is confirmed and sent to the business owner. They will contact you soon.",
+    notSubmitted: "Request not submitted. The sale request was cancelled. You can ask another question anytime.",
+    restart: "No problem. Let us start again. What product or service do you need?",
+    confirmInstruction: "Reply YES to confirm, NO to cancel, or RESTART to enter the details again.",
+  },
+  si: {
+    cancelled: "විකුණුම් ඉල්ලීම අවලංගු කළා. දැන් ඔබට වෙනත් ප්‍රශ්නයක් අහන්න පුළුවන්.",
+    item: "හොඳයි. ඔබ මිලදී ගැනීමට කැමති භාණ්ඩය හෝ සේවාව මොකක්ද?",
+    quantity: "ඔබට කොපමණ ප්‍රමාණයක් අවශ්‍යද? ප්‍රමාණය හෝ පැකේජ විස්තර සඳහන් කරන්න.",
+    name: "කරුණාකර ඔබගේ නම සඳහන් කරන්න.",
+    phone: "තහවුරු කිරීම සඳහා ඔබගේ දුරකථන අංකය සඳහන් කරන්න.",
+    location: "බෙදාහැරීමේ ලිපිනය හෝ සේවා ස්ථානය සඳහන් කරන්න.",
+    note: "අමතර සටහනක් තිබේද? නැත්නම් SKIP ලෙස පිළිතුරු දෙන්න.",
+    exitHint: "ඇණවුමෙන් ඉවත් වීමට ඕනෑම වෙලාවක CANCEL ලෙස පිළිතුරු දෙන්න.",
+    invalidItem: "කරුණාකර භාණ්ඩයේ හෝ සේවාවේ නම සඳහන් කරන්න. ඉවත් වීමට CANCEL ලෙස පිළිතුරු දෙන්න.",
+    invalidQuantity: "කරුණාකර 1, 2 හෝ දුසිමක් වැනි වලංගු ප්‍රමාණයක් සඳහන් කරන්න.",
+    invalidName: "කරුණාකර වලංගු නමක් සඳහන් කරන්න.",
+    invalidPhone: "කරුණාකර ඉලක්කම් 7 සිට 15 දක්වා ඇති වලංගු දුරකථන අංකයක් සඳහන් කරන්න.",
+    invalidLocation: "කරුණාකර වලංගු බෙදාහැරීමේ ලිපිනයක් හෝ සේවා ස්ථානයක් සඳහන් කරන්න.",
+    confirmed: "ස්තුතියි. ඔබගේ ඉල්ලීම තහවුරු කර ව්‍යාපාරික අයිතිකරු වෙත යවා ඇත. ඔවුන් ඉක්මනින් ඔබව සම්බන්ධ කරගනීවි.",
+    notSubmitted: "ඉල්ලීම යවා නැහැ. විකුණුම් ඉල්ලීම අවලංගු කළා. දැන් වෙනත් ප්‍රශ්නයක් අහන්න පුළුවන්.",
+    restart: "ප්‍රශ්නයක් නැහැ. නැවත පටන් ගනිමු. ඔබට අවශ්‍ය භාණ්ඩය හෝ සේවාව මොකක්ද?",
+    confirmInstruction: "තහවුරු කිරීමට YES, අවලංගු කිරීමට NO, හෝ විස්තර නැවත ඇතුළත් කිරීමට RESTART ලෙස පිළිතුරු දෙන්න.",
+  },
+};
 
 const STEP_LABELS = {
   item: "item",
@@ -34,6 +76,7 @@ function ensureSaleCaptureState(conversation) {
   conversation.saleCapture = {
     status: current.status || "idle",
     step: current.step || null,
+    language: current.language || "en",
     draft: {
       requestedItem: draft.requestedItem || "",
       quantity: draft.quantity || "",
@@ -52,6 +95,7 @@ function resetSaleCapture(conversation) {
   conversation.saleCapture = {
     status: "idle",
     step: null,
+    language: "en",
     draft: {},
   };
 }
@@ -70,7 +114,7 @@ function shouldLeaveSaleCapture(text) {
 
 function isValidItem(text) {
   const value = String(text || "").trim();
-  return value.length >= 2 && /[a-z]/i.test(value) && !GREETING_PATTERN.test(value);
+  return value.length >= 2 && /[\p{L}\p{N}]/u.test(value) && !GREETING_PATTERN.test(value);
 }
 
 function isValidQuantity(text) {
@@ -82,7 +126,7 @@ function isValidName(text) {
   return (
     value.length >= 2 &&
     value.length <= 100 &&
-    /[a-z]/i.test(value) &&
+    /\p{L}/u.test(value) &&
     !GREETING_PATTERN.test(value) &&
     !QUESTION_PATTERN.test(value)
   );
@@ -97,12 +141,22 @@ function isValidPhone(text) {
 
 function isValidLocation(text) {
   const value = String(text || "").trim();
-  return value.length >= 3 && /[a-z0-9]/i.test(value) && !GREETING_PATTERN.test(value);
+  return value.length >= 3 && /[\p{L}\p{N}]/u.test(value) && !GREETING_PATTERN.test(value);
 }
 
 function extractItemCandidate(text) {
   const value = String(text || "").trim();
   if (!value) return "";
+
+  const sinhalaCandidate = value.match(
+    /^මට\s+(.+?)\s+(?:මිලදී\s+ගන්න|ගන්න)\s+(?:ඕන|අවශ්‍යයි)$/u
+  );
+  if (sinhalaCandidate) return sinhalaCandidate[1].trim();
+
+  const singlishCandidate = value.match(
+    /^mata\s+(.+?)\s+(?:miladi\s+ganna|ganna)\s+(?:oni|onee|one)$/i
+  );
+  if (singlishCandidate) return singlishCandidate[1].trim();
 
   const cleaned = value
     .replace(/^(i\s+(want|need)\s+to\s+(buy|order|book)\s*)/i, "")
@@ -114,7 +168,19 @@ function extractItemCandidate(text) {
   return cleaned;
 }
 
-function buildConfirmationText(draft) {
+function buildConfirmationText(draft, language = "en") {
+  if (language === "si") {
+    return [
+      "කරුණාකර ඔබගේ ඉල්ලීමේ විස්තර තහවුරු කරන්න:",
+      `- භාණ්ඩය හෝ සේවාව: ${draft.requestedItem}`,
+      `- ප්‍රමාණය: ${draft.quantity}`,
+      `- නම: ${draft.customerName}`,
+      `- දුරකථනය: ${draft.customerPhone}`,
+      `- බෙදාහැරීමේ ලිපිනය හෝ ස්ථානය: ${draft.deliveryLocation}`,
+      `- අමතර සටහන: ${draft.note || "-"}`,
+      COPY.si.confirmInstruction,
+    ].join("\n");
+  }
   return [
     "Please confirm your request details:",
     `- Item or service: ${draft.requestedItem}`,
@@ -135,24 +201,25 @@ function hasRequiredDraftFields(draft) {
   );
 }
 
-function askNextQuestion(step) {
+function askNextQuestion(step, language = "en") {
+  const copy = COPY[language] || COPY.en;
   if (step === STEP_LABELS.item) {
-    return "Great. What product or service would you like to buy?";
+    return copy.item;
   }
   if (step === STEP_LABELS.quantity) {
-    return "How many do you need? You can type quantity or package details.";
+    return copy.quantity;
   }
   if (step === STEP_LABELS.name) {
-    return "Please share your name.";
+    return copy.name;
   }
   if (step === STEP_LABELS.phone) {
-    return "Please share your phone number for confirmation.";
+    return copy.phone;
   }
   if (step === STEP_LABELS.location) {
-    return "Please share delivery address or service location.";
+    return copy.location;
   }
   if (step === STEP_LABELS.note) {
-    return "Any extra note? Reply SKIP if none.";
+    return copy.note;
   }
   return "";
 }
@@ -171,6 +238,10 @@ async function processSaleCaptureTurn({
     return { handled: false };
   }
 
+  capture.language = detectLanguage(text, capture.language);
+  const language = capture.language;
+  const copy = COPY[language] || COPY.en;
+
   if (capture.status === "idle" && !isSaleIntent(text)) {
     return { handled: false };
   }
@@ -179,7 +250,7 @@ async function processSaleCaptureTurn({
     resetSaleCapture(conversation);
     return {
       handled: true,
-      answer: "Sale request cancelled. You can ask another question anytime.",
+      answer: copy.cancelled,
       saleRequest: null,
       captureStep: null,
     };
@@ -188,12 +259,13 @@ async function processSaleCaptureTurn({
   if (
     capture.status !== "idle" &&
     capture.step !== STEP_LABELS.confirmation &&
+    !(capture.step === STEP_LABELS.note && SKIP_PATTERN.test(text)) &&
     NO_PATTERN.test(text)
   ) {
     resetSaleCapture(conversation);
     return {
       handled: true,
-      answer: "Sale request cancelled. You can ask another question anytime.",
+      answer: copy.cancelled,
       saleRequest: null,
       captureStep: null,
     };
@@ -219,8 +291,8 @@ async function processSaleCaptureTurn({
     return {
       handled: true,
       answer: itemCandidate
-        ? "Great choice. How many do you need? Reply CANCEL at any time to leave ordering."
-        : `${askNextQuestion(STEP_LABELS.item)} Reply CANCEL at any time to leave ordering.`,
+        ? `${language === "si" ? "හොඳ තේරීමක්." : "Great choice."} ${copy.quantity} ${copy.exitHint}`
+        : `${askNextQuestion(STEP_LABELS.item, language)} ${copy.exitHint}`,
       saleRequest: null,
       captureStep: capture.step,
     };
@@ -230,7 +302,7 @@ async function processSaleCaptureTurn({
     if (!isValidItem(text)) {
       return {
         handled: true,
-        answer: "Please enter the product or service name, or reply CANCEL to leave ordering.",
+        answer: copy.invalidItem,
         saleRequest: null,
         captureStep: capture.step,
       };
@@ -239,7 +311,7 @@ async function processSaleCaptureTurn({
     capture.step = STEP_LABELS.quantity;
     return {
       handled: true,
-      answer: askNextQuestion(capture.step),
+      answer: askNextQuestion(capture.step, language),
       saleRequest: null,
       captureStep: capture.step,
     };
@@ -249,7 +321,7 @@ async function processSaleCaptureTurn({
     if (!isValidQuantity(text)) {
       return {
         handled: true,
-        answer: "Please enter a valid quantity, for example 1, 2, or one dozen. Reply CANCEL to leave ordering.",
+        answer: copy.invalidQuantity,
         saleRequest: null,
         captureStep: capture.step,
       };
@@ -258,7 +330,7 @@ async function processSaleCaptureTurn({
     capture.step = capture.draft.customerName ? STEP_LABELS.phone : STEP_LABELS.name;
     return {
       handled: true,
-      answer: askNextQuestion(capture.step),
+      answer: askNextQuestion(capture.step, language),
       saleRequest: null,
       captureStep: capture.step,
     };
@@ -268,7 +340,7 @@ async function processSaleCaptureTurn({
     if (!isValidName(text)) {
       return {
         handled: true,
-        answer: "Please enter a valid name, or reply CANCEL to leave ordering.",
+        answer: copy.invalidName,
         saleRequest: null,
         captureStep: capture.step,
       };
@@ -278,7 +350,7 @@ async function processSaleCaptureTurn({
     capture.step = capture.draft.customerPhone ? STEP_LABELS.location : STEP_LABELS.phone;
     return {
       handled: true,
-      answer: askNextQuestion(capture.step),
+      answer: askNextQuestion(capture.step, language),
       saleRequest: null,
       captureStep: capture.step,
     };
@@ -288,7 +360,7 @@ async function processSaleCaptureTurn({
     if (!isValidPhone(text)) {
       return {
         handled: true,
-        answer: "Please enter a valid phone number with 7 to 15 digits, or reply CANCEL to leave ordering.",
+        answer: copy.invalidPhone,
         saleRequest: null,
         captureStep: capture.step,
       };
@@ -298,7 +370,7 @@ async function processSaleCaptureTurn({
     capture.step = STEP_LABELS.location;
     return {
       handled: true,
-      answer: askNextQuestion(capture.step),
+      answer: askNextQuestion(capture.step, language),
       saleRequest: null,
       captureStep: capture.step,
     };
@@ -308,7 +380,7 @@ async function processSaleCaptureTurn({
     if (!isValidLocation(text)) {
       return {
         handled: true,
-        answer: "Please enter a valid delivery address or service location, or reply CANCEL to leave ordering.",
+        answer: copy.invalidLocation,
         saleRequest: null,
         captureStep: capture.step,
       };
@@ -317,7 +389,7 @@ async function processSaleCaptureTurn({
     capture.step = STEP_LABELS.note;
     return {
       handled: true,
-      answer: askNextQuestion(capture.step),
+      answer: askNextQuestion(capture.step, language),
       saleRequest: null,
       captureStep: capture.step,
     };
@@ -328,7 +400,7 @@ async function processSaleCaptureTurn({
     capture.step = STEP_LABELS.confirmation;
     return {
       handled: true,
-      answer: buildConfirmationText(capture.draft),
+      answer: buildConfirmationText(capture.draft, language),
       saleRequest: null,
       captureStep: capture.step,
     };
@@ -342,7 +414,9 @@ async function processSaleCaptureTurn({
         return {
           handled: true,
           answer:
-            "Some request details are missing. Let us restart. What product or service do you need?",
+            language === "si"
+              ? "ඉල්ලීමේ සමහර විස්තර අඩුයි. නැවත පටන් ගනිමු. ඔබට අවශ්‍ය භාණ්ඩය හෝ සේවාව මොකක්ද?"
+              : "Some request details are missing. Let us restart. What product or service do you need?",
           saleRequest: null,
           captureStep: capture.step,
         };
@@ -366,8 +440,7 @@ async function processSaleCaptureTurn({
 
       return {
         handled: true,
-        answer:
-          "Thank you. Your request is confirmed and sent to the business owner. They will contact you soon.",
+        answer: copy.confirmed,
         saleRequest,
         captureStep: null,
       };
@@ -378,7 +451,7 @@ async function processSaleCaptureTurn({
 
       return {
         handled: true,
-        answer: "Request not submitted. The sale request was cancelled. You can ask another question anytime.",
+        answer: copy.notSubmitted,
         saleRequest: null,
         captureStep: null,
       };
@@ -394,7 +467,7 @@ async function processSaleCaptureTurn({
 
       return {
         handled: true,
-        answer: "No problem. Let us start again. What product or service do you need?",
+        answer: copy.restart,
         saleRequest: null,
         captureStep: capture.step,
       };
@@ -402,7 +475,7 @@ async function processSaleCaptureTurn({
 
     return {
       handled: true,
-      answer: "Please reply YES to confirm, NO to cancel, or RESTART to enter the details again.",
+      answer: copy.confirmInstruction,
       saleRequest: null,
       captureStep: capture.step,
     };
