@@ -3,9 +3,19 @@ const SaleRequest = require("../models/SaleRequest");
 const SALE_TRIGGER_PATTERN =
   /\b(order|buy|purchase|book|booking|reserve|reservation|place an order|i want to buy|i need to buy)\b/i;
 const YES_PATTERN = /^(yes|y|ok|okay|confirm|confirmed|sure|correct|go ahead)$/i;
-const NO_PATTERN = /^(no|n|change|edit|restart)$/i;
+const NO_PATTERN = /^(no|n)$/i;
+const RESTART_PATTERN = /^(change|edit|restart)$/i;
 const CANCEL_PATTERN = /^(cancel|stop|exit|nevermind|never mind)$/i;
 const SKIP_PATTERN = /^(skip|none|no note|no notes|na|n\/a)$/i;
+const NEGATED_SALE_PATTERN =
+  /\b(?:i\s+)?(?:do\s*n[o']?t|don'?t|no|not)\s+(?:need|nee\s*d|want)\s+to\s+(?:order|buy|purchase|book)\b/i;
+const LEAVE_SALE_PATTERN =
+  /\b(?:don'?t|do not|not)\s+(?:want|need)\s+to\s+(?:order|buy|purchase|book)\b|\bnot\s+(?:an?\s+)?order\b|^(?:no[,.!]?\s+)?(?:just\s+)?(?:i\s*n?need|i\s+want|need|want)\s+to\s+(?:know|ask)\b/i;
+const QUESTION_PATTERN =
+  /^(?:(?:please|pls|plz|plaes)\s+)?(?:answer|explain|tell\s+me)\b|^(?:what|why|how|when|where|which|who|can|could|would|should|do|does|is|are)\b/i;
+const GREETING_PATTERN = /^(?:hi|hello|hey|good\s+(?:morning|afternoon|evening))\b[!.?]*$/i;
+const QUANTITY_PATTERN =
+  /(?:\b\d+(?:\.\d+)?\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|single|pair|couple)\b)/i;
 
 const STEP_LABELS = {
   item: "item",
@@ -47,7 +57,47 @@ function resetSaleCapture(conversation) {
 }
 
 function isSaleIntent(text) {
-  return SALE_TRIGGER_PATTERN.test(text || "");
+  return !NEGATED_SALE_PATTERN.test(text || "") && SALE_TRIGGER_PATTERN.test(text || "");
+}
+
+function shouldLeaveSaleCapture(text) {
+  return (
+    NEGATED_SALE_PATTERN.test(text || "") ||
+    LEAVE_SALE_PATTERN.test(text || "") ||
+    QUESTION_PATTERN.test(text || "")
+  );
+}
+
+function isValidItem(text) {
+  const value = String(text || "").trim();
+  return value.length >= 2 && /[a-z]/i.test(value) && !GREETING_PATTERN.test(value);
+}
+
+function isValidQuantity(text) {
+  return QUANTITY_PATTERN.test(String(text || "").trim());
+}
+
+function isValidName(text) {
+  const value = String(text || "").trim();
+  return (
+    value.length >= 2 &&
+    value.length <= 100 &&
+    /[a-z]/i.test(value) &&
+    !GREETING_PATTERN.test(value) &&
+    !QUESTION_PATTERN.test(value)
+  );
+}
+
+function isValidPhone(text) {
+  const value = String(text || "").trim();
+  if (!/^\+?[0-9][0-9\s().-]*$/.test(value)) return false;
+  const digitCount = (value.match(/\d/g) || []).length;
+  return digitCount >= 7 && digitCount <= 15;
+}
+
+function isValidLocation(text) {
+  const value = String(text || "").trim();
+  return value.length >= 3 && /[a-z0-9]/i.test(value) && !GREETING_PATTERN.test(value);
 }
 
 function extractItemCandidate(text) {
@@ -73,7 +123,7 @@ function buildConfirmationText(draft) {
     `- Phone: ${draft.customerPhone}`,
     `- Delivery or location: ${draft.deliveryLocation}`,
     `- Note: ${draft.note || "-"}`,
-    "Reply YES to confirm or NO to restart.",
+    "Reply YES to confirm, NO to cancel, or RESTART to enter the details again.",
   ].join("\n");
 }
 
@@ -135,6 +185,27 @@ async function processSaleCaptureTurn({
     };
   }
 
+  if (
+    capture.status !== "idle" &&
+    capture.step !== STEP_LABELS.confirmation &&
+    NO_PATTERN.test(text)
+  ) {
+    resetSaleCapture(conversation);
+    return {
+      handled: true,
+      answer: "Sale request cancelled. You can ask another question anytime.",
+      saleRequest: null,
+      captureStep: null,
+    };
+  }
+
+  // A customer can ask a normal support question at any point. End the draft
+  // and let the same message continue through the regular RAG pipeline.
+  if (capture.status !== "idle" && shouldLeaveSaleCapture(text)) {
+    resetSaleCapture(conversation);
+    return { handled: false, exitedSaleCapture: true };
+  }
+
   if (capture.status === "idle") {
     const itemCandidate = extractItemCandidate(text);
 
@@ -148,14 +219,22 @@ async function processSaleCaptureTurn({
     return {
       handled: true,
       answer: itemCandidate
-        ? "Great choice. How many do you need?"
-        : askNextQuestion(STEP_LABELS.item),
+        ? "Great choice. How many do you need? Reply CANCEL at any time to leave ordering."
+        : `${askNextQuestion(STEP_LABELS.item)} Reply CANCEL at any time to leave ordering.`,
       saleRequest: null,
       captureStep: capture.step,
     };
   }
 
   if (capture.step === STEP_LABELS.item) {
+    if (!isValidItem(text)) {
+      return {
+        handled: true,
+        answer: "Please enter the product or service name, or reply CANCEL to leave ordering.",
+        saleRequest: null,
+        captureStep: capture.step,
+      };
+    }
     capture.draft.requestedItem = text;
     capture.step = STEP_LABELS.quantity;
     return {
@@ -167,6 +246,14 @@ async function processSaleCaptureTurn({
   }
 
   if (capture.step === STEP_LABELS.quantity) {
+    if (!isValidQuantity(text)) {
+      return {
+        handled: true,
+        answer: "Please enter a valid quantity, for example 1, 2, or one dozen. Reply CANCEL to leave ordering.",
+        saleRequest: null,
+        captureStep: capture.step,
+      };
+    }
     capture.draft.quantity = text;
     capture.step = capture.draft.customerName ? STEP_LABELS.phone : STEP_LABELS.name;
     return {
@@ -178,6 +265,14 @@ async function processSaleCaptureTurn({
   }
 
   if (capture.step === STEP_LABELS.name) {
+    if (!isValidName(text)) {
+      return {
+        handled: true,
+        answer: "Please enter a valid name, or reply CANCEL to leave ordering.",
+        saleRequest: null,
+        captureStep: capture.step,
+      };
+    }
     capture.draft.customerName = text;
     conversation.customerName = text;
     capture.step = capture.draft.customerPhone ? STEP_LABELS.location : STEP_LABELS.phone;
@@ -190,6 +285,14 @@ async function processSaleCaptureTurn({
   }
 
   if (capture.step === STEP_LABELS.phone) {
+    if (!isValidPhone(text)) {
+      return {
+        handled: true,
+        answer: "Please enter a valid phone number with 7 to 15 digits, or reply CANCEL to leave ordering.",
+        saleRequest: null,
+        captureStep: capture.step,
+      };
+    }
     capture.draft.customerPhone = text;
     conversation.customerPhone = text;
     capture.step = STEP_LABELS.location;
@@ -202,6 +305,14 @@ async function processSaleCaptureTurn({
   }
 
   if (capture.step === STEP_LABELS.location) {
+    if (!isValidLocation(text)) {
+      return {
+        handled: true,
+        answer: "Please enter a valid delivery address or service location, or reply CANCEL to leave ordering.",
+        saleRequest: null,
+        captureStep: capture.step,
+      };
+    }
     capture.draft.deliveryLocation = text;
     capture.step = STEP_LABELS.note;
     return {
@@ -263,6 +374,17 @@ async function processSaleCaptureTurn({
     }
 
     if (NO_PATTERN.test(text)) {
+      resetSaleCapture(conversation);
+
+      return {
+        handled: true,
+        answer: "Request not submitted. The sale request was cancelled. You can ask another question anytime.",
+        saleRequest: null,
+        captureStep: null,
+      };
+    }
+
+    if (RESTART_PATTERN.test(text)) {
       capture.status = "collecting";
       capture.step = STEP_LABELS.item;
       capture.draft.requestedItem = "";
@@ -280,7 +402,7 @@ async function processSaleCaptureTurn({
 
     return {
       handled: true,
-      answer: "Please reply YES to confirm or NO to restart this request.",
+      answer: "Please reply YES to confirm, NO to cancel, or RESTART to enter the details again.",
       saleRequest: null,
       captureStep: capture.step,
     };
