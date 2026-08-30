@@ -21,7 +21,7 @@ const saleRequestSchema = new mongoose.Schema(
     },
     channel: {
       type: String,
-      enum: ["web", "whatsapp", "sms"],
+      enum: ["web", "whatsapp", "sms", "messenger"],
       required: true,
       default: "web",
       index: true,

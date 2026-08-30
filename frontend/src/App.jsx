@@ -34,6 +34,7 @@ import {
   emptyAdminForm,
   emptyCompanyForm,
   emptyLoginForm,
+  emptyMessengerForm,
   emptySmsForm,
   emptyWhatsAppForm,
   widgetEmbedModeOptions,
@@ -157,6 +158,9 @@ export default function App() {
   const [whatsappIntegration, setWhatsappIntegration] = useState(null);
   const [whatsappForm, setWhatsappForm] = useState(emptyWhatsAppForm);
   const [whatsappValidation, setWhatsappValidation] = useState(null);
+  const [messengerIntegration, setMessengerIntegration] = useState(null);
+  const [messengerForm, setMessengerForm] = useState(emptyMessengerForm);
+  const [messengerValidation, setMessengerValidation] = useState(null);
   const [smsIntegration, setSmsIntegration] = useState(null);
   const [smsForm, setSmsForm] = useState(emptySmsForm);
   const [smsValidation, setSmsValidation] = useState(null);
@@ -171,6 +175,7 @@ export default function App() {
     chat: false,
     widgetTest: false,
     whatsapp: false,
+    messenger: false,
     sms: false,
     conversations: false,
     sales: false,
@@ -193,6 +198,7 @@ export default function App() {
         { id: "dashboard", label: "Dashboard", icon: Activity },
         { id: "documents", label: "Document Management", icon: FileText },
         { id: "whatsapp", label: "WhatsApp Integration", icon: MessageSquare },
+        { id: "messenger", label: "Messenger Integration", icon: MessageSquare },
         { id: "sms", label: "SMS Integration", icon: MessageSquare },
         { id: "sales", label: "Sales Requests", icon: ShoppingCart },
         { id: "history", label: "Chat History", icon: History },
@@ -202,6 +208,7 @@ export default function App() {
     { id: "dashboard", label: "Company Dashboard", icon: Activity },
     { id: "documents", label: "Document Management", icon: FileText },
     { id: "whatsapp", label: "WhatsApp Integration", icon: MessageSquare },
+    { id: "messenger", label: "Messenger Integration", icon: MessageSquare },
     { id: "sms", label: "SMS Integration", icon: MessageSquare },
     { id: "sales", label: "Sales Requests", icon: ShoppingCart },
     { id: "chat", label: "Chat Test", icon: MessageSquare },
@@ -327,6 +334,37 @@ export default function App() {
     }
   }
 
+  async function loadMessengerIntegration(companyId = selectedId) {
+    if (!companyId) {
+      setMessengerIntegration(null);
+      setMessengerForm(emptyMessengerForm);
+      setMessengerValidation(null);
+      return;
+    }
+
+    setLoading((current) => ({ ...current, messenger: true }));
+    setMessengerValidation(null);
+    try {
+      const result = await api.messengerIntegration.get(companyId);
+      const integration = Array.isArray(result) ? null : result;
+      setMessengerIntegration(integration);
+      setMessengerForm({
+        pageId: integration?.pageId || "",
+        pageAccessToken: "",
+        isActive: integration?.isActive !== false,
+      });
+    } catch (err) {
+      if (String(err.message || "").toLowerCase().includes("not found")) {
+        setMessengerIntegration(null);
+        setMessengerForm(emptyMessengerForm);
+      } else {
+        setError(err.message || "Failed to load Messenger integration");
+      }
+    } finally {
+      setLoading((current) => ({ ...current, messenger: false }));
+    }
+  }
+
 
   async function loadSmsIntegration(companyId = selectedId) {
     if (!companyId) {
@@ -395,6 +433,7 @@ export default function App() {
       loadConversations(selectedId);
       loadSales(selectedId, "", "");
       loadWhatsAppIntegration(selectedId);
+      loadMessengerIntegration(selectedId);
       loadSmsIntegration(selectedId);
       setSelectedConversation(null);
       setConversationSearch("");
@@ -453,6 +492,9 @@ export default function App() {
     setWhatsappIntegration(null);
     setWhatsappForm(emptyWhatsAppForm);
     setWhatsappValidation(null);
+    setMessengerIntegration(null);
+    setMessengerForm(emptyMessengerForm);
+    setMessengerValidation(null);
     setSmsIntegration(null);
     setSmsForm(emptySmsForm);
     setSmsValidation(null);
@@ -561,6 +603,9 @@ export default function App() {
     setWhatsappIntegration(null);
     setWhatsappForm(emptyWhatsAppForm);
     setWhatsappValidation(null);
+    setMessengerIntegration(null);
+    setMessengerForm(emptyMessengerForm);
+    setMessengerValidation(null);
     setSmsIntegration(null);
     setSmsForm(emptySmsForm);
     setSmsValidation(null);
@@ -935,6 +980,77 @@ ${widgetScriptSrc()}`;
       setWhatsappIntegration(null);
       setWhatsappForm(emptyWhatsAppForm);
       setWhatsappValidation(null);
+    }
+  }
+
+  async function handleSaveMessengerIntegration(event) {
+    event.preventDefault();
+    if (!selectedCompany) return;
+
+    const pageId = messengerForm.pageId.trim();
+    const pageAccessToken = messengerForm.pageAccessToken.trim();
+    if (!pageId) {
+      setError("Facebook Page ID is required");
+      return;
+    }
+    if (!messengerIntegration && !pageAccessToken) {
+      setError("Page access token is required when creating a Messenger integration");
+      return;
+    }
+
+    const payload = { pageId, isActive: messengerForm.isActive };
+    if (pageAccessToken) payload.pageAccessToken = pageAccessToken;
+    const result = await runTask(
+      "messenger",
+      () => api.messengerIntegration.save(
+        selectedCompany._id,
+        payload,
+        Boolean(messengerIntegration)
+      ),
+      messengerIntegration ? "Messenger integration updated" : "Messenger integration saved"
+    );
+    if (result) {
+      setMessengerIntegration(result);
+      setMessengerForm({
+        pageId: result.pageId || pageId,
+        pageAccessToken: "",
+        isActive: result.isActive !== false,
+      });
+      setMessengerValidation(null);
+    }
+  }
+
+  async function handleValidateMessengerIntegration() {
+    if (!selectedCompany) return;
+    const result = await runTask(
+      "messenger",
+      () => api.messengerIntegration.validate(selectedCompany._id),
+      "Messenger integration validated"
+    );
+    if (result) setMessengerValidation(result);
+  }
+
+  async function handleSubscribeMessengerPage() {
+    if (!selectedCompany) return;
+    await runTask(
+      "messenger",
+      () => api.messengerIntegration.subscribe(selectedCompany._id),
+      "Facebook Page subscribed to Messenger messages"
+    );
+  }
+
+  async function handleDeleteMessengerIntegration() {
+    if (!selectedCompany || !messengerIntegration) return;
+    if (!window.confirm("Delete this Messenger integration?")) return;
+    const result = await runTask(
+      "messenger",
+      () => api.messengerIntegration.remove(selectedCompany._id),
+      "Messenger integration deleted"
+    );
+    if (result) {
+      setMessengerIntegration(null);
+      setMessengerForm(emptyMessengerForm);
+      setMessengerValidation(null);
     }
   }
 
@@ -2198,6 +2314,164 @@ ${widgetScriptSrc()}`;
               )}
 
 
+
+              {activeSection === "messenger" && (
+                <section className="bg-white border rounded border-slate-200">
+                  <div className="flex flex-col gap-3 px-4 py-3 border-b border-slate-200 md:flex-row md:items-center md:justify-between">
+                    <div className="flex items-center gap-2">
+                      <MessageSquare size={18} />
+                      <h2 className="font-semibold text-slate-950">Facebook Messenger Integration</h2>
+                      {messengerIntegration && (
+                        <StatusBadge status={messengerIntegration.isActive ? "active" : "inactive"} />
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <IconButton title="Refresh Messenger integration" onClick={() => loadMessengerIntegration()}>
+                        <RefreshCcw size={16} />
+                      </IconButton>
+                      <SecondaryButton
+                        onClick={handleValidateMessengerIntegration}
+                        disabled={!messengerIntegration || loading.messenger}
+                      >
+                        {loading.messenger ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />}
+                        Validate
+                      </SecondaryButton>
+                      <SecondaryButton
+                        onClick={handleSubscribeMessengerPage}
+                        disabled={!messengerIntegration || loading.messenger}
+                      >
+                        Subscribe Page
+                      </SecondaryButton>
+                      {messengerIntegration && (
+                        <SecondaryButton
+                          className="text-rose-700 hover:bg-rose-50"
+                          onClick={handleDeleteMessengerIntegration}
+                          disabled={loading.messenger}
+                        >
+                          <Trash2 size={16} />
+                          Delete
+                        </SecondaryButton>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+                    <form className="space-y-4" onSubmit={handleSaveMessengerIntegration}>
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <Field label="Facebook Page ID">
+                          <TextInput
+                            value={messengerForm.pageId}
+                            onChange={(event) =>
+                              setMessengerForm((current) => ({
+                                ...current,
+                                pageId: event.target.value,
+                              }))
+                            }
+                            placeholder="123456789012345"
+                            required
+                          />
+                        </Field>
+                        <Field label="Status">
+                          <label className="flex items-center h-10 gap-3 px-3 text-sm bg-white border rounded border-slate-200 text-slate-700">
+                            <input
+                              type="checkbox"
+                              className="w-4 h-4 rounded border-slate-300"
+                              checked={messengerForm.isActive}
+                              onChange={(event) =>
+                                setMessengerForm((current) => ({
+                                  ...current,
+                                  isActive: event.target.checked,
+                                }))
+                              }
+                            />
+                            Active for this company
+                          </label>
+                        </Field>
+                      </div>
+
+                      <Field label={messengerIntegration ? "New Page access token optional" : "Page access token"}>
+                        <TextArea
+                          value={messengerForm.pageAccessToken}
+                          onChange={(event) =>
+                            setMessengerForm((current) => ({
+                              ...current,
+                              pageAccessToken: event.target.value,
+                            }))
+                          }
+                          placeholder={
+                            messengerIntegration
+                              ? "Paste a new Page access token only when rotating"
+                              : "Paste the Meta Page access token"
+                          }
+                          required={!messengerIntegration}
+                        />
+                      </Field>
+
+                      <div className="flex flex-wrap gap-2">
+                        <PrimaryButton type="submit" disabled={loading.messenger}>
+                          {loading.messenger ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />}
+                          {messengerIntegration ? "Update Integration" : "Save Integration"}
+                        </PrimaryButton>
+                        <SecondaryButton
+                          onClick={() => {
+                            setMessengerForm({
+                              pageId: messengerIntegration?.pageId || "",
+                              pageAccessToken: "",
+                              isActive: messengerIntegration?.isActive !== false,
+                            });
+                            setMessengerValidation(null);
+                          }}
+                        >
+                          Reset
+                        </SecondaryButton>
+                      </div>
+                    </form>
+
+                    <aside className="space-y-3">
+                      <div className="p-4 border rounded border-slate-200 bg-slate-50">
+                        <div className="text-sm font-semibold text-slate-900">Messenger setup</div>
+                        <dl className="mt-3 space-y-3 text-sm">
+                          <div>
+                            <dt className="text-xs font-semibold tracking-wide uppercase text-slate-500">Page</dt>
+                            <dd className="mt-1 break-all text-slate-800">
+                              {messengerIntegration?.pageName || messengerIntegration?.pageId || "Not configured"}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs font-semibold tracking-wide uppercase text-slate-500">Token preview</dt>
+                            <dd className="mt-1 text-slate-800">
+                              {messengerIntegration?.pageAccessTokenLast4
+                                ? `Ends with ${messengerIntegration.pageAccessTokenLast4}`
+                                : "Not saved"}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs font-semibold tracking-wide uppercase text-slate-500">Meta callback URL</dt>
+                            <dd className="mt-1 break-all text-slate-800">{`${api.baseUrl}/api/messenger/webhook`}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs font-semibold tracking-wide uppercase text-slate-500">Webhook fields</dt>
+                            <dd className="mt-1 text-slate-800">messages, messaging_postbacks</dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs font-semibold tracking-wide uppercase text-slate-500">Updated</dt>
+                            <dd className="mt-1 text-slate-800">{formatDate(messengerIntegration?.updatedAt)}</dd>
+                          </div>
+                        </dl>
+                      </div>
+
+                      {messengerValidation && (
+                        <div className="p-4 text-sm border rounded border-emerald-200 bg-emerald-50 text-emerald-800">
+                          <div className="font-semibold">Validation passed</div>
+                          <div className="mt-2 text-xs leading-5">
+                            {messengerValidation.metaPage?.name || messengerValidation.metaPage?.id || messengerValidation.pageId}
+                          </div>
+                        </div>
+                      )}
+                    </aside>
+                  </div>
+                </section>
+              )}
 
               {activeSection === "sms" && (
                 <section className="bg-white border rounded border-slate-200">

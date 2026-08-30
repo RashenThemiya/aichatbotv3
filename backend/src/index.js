@@ -16,8 +16,10 @@ const documentsRouter = require("./routes/documents");
 const chatRouter = require("./routes/chat");
 const salesRouter = require("./routes/sales");
 const whatsappIntegrationsRouter = require("./routes/whatsappIntegrations");
+const messengerIntegrationsRouter = require("./routes/messengerIntegrations");
 const smsIntegrationsRouter = require("./routes/smsIntegrations");
 const whatsappRoutes = require("./modules/whatsapp/whatsapp.routes");
+const messengerRoutes = require("./modules/messenger/messenger.routes");
 const smsRoutes = require("./modules/sms/sms.routes");
 
 const app = express();
@@ -27,7 +29,13 @@ dns.setDefaultResultOrder("ipv4first");
 fs.mkdirSync(config.uploadDir, { recursive: true });
 
 app.use(cors());
-app.use(express.json());
+app.use(
+  express.json({
+    verify: (req, _res, buffer) => {
+      req.rawBody = Buffer.from(buffer);
+    },
+  })
+);
 app.use(express.urlencoded({ extended: true }));
 
 app.get("/health", async (_req, res) => {
@@ -55,8 +63,14 @@ app.use("/api/companies/:companyId/chat", requireAuth, chatRouter);
 app.use("/api/companies/:companyId/sales", requireAuth, salesRouter);
 app.use("/widget/companies/:companyId/chat", chatRouter);
 app.use("/api/companies/:companyId/whatsapp-integration", whatsappIntegrationsRouter);
+app.use(
+  "/api/companies/:companyId/messenger-integration",
+  requireAuth,
+  messengerIntegrationsRouter
+);
 app.use("/api/companies/:companyId/sms-integration", requireAuth, smsIntegrationsRouter);
 app.use("/api/whatsapp", whatsappRoutes);
+app.use("/api/messenger", messengerRoutes);
 app.use("/api/sms", smsRoutes);
 
 app.use((err, _req, res, _next) => {

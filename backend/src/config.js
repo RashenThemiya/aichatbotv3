@@ -19,6 +19,11 @@ module.exports = {
   graphApiVersion: process.env.GRAPH_API_VERSION || "v20.0",
   whatsappVerifyToken: process.env.WHATSAPP_VERIFY_TOKEN,
   whatsappTokenEncryptionKey: process.env.WHATSAPP_TOKEN_ENCRYPTION_KEY,
+  messengerVerifyToken: process.env.MESSENGER_VERIFY_TOKEN,
+  messengerAppSecret: process.env.MESSENGER_APP_SECRET,
+  messengerTokenEncryptionKey:
+    process.env.MESSENGER_TOKEN_ENCRYPTION_KEY ||
+    process.env.WHATSAPP_TOKEN_ENCRYPTION_KEY,
   smsTokenEncryptionKey:
     process.env.SMS_TOKEN_ENCRYPTION_KEY || process.env.WHATSAPP_TOKEN_ENCRYPTION_KEY,
   twilioValidateWebhookSignature:

@@ -6,6 +6,12 @@ export const emptyWhatsAppForm = {
   isActive: true,
 };
 
+export const emptyMessengerForm = {
+  pageId: "",
+  pageAccessToken: "",
+  isActive: true,
+};
+
 export const emptySmsForm = {
   accountSid: "",
   authToken: "",

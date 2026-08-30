@@ -85,7 +85,7 @@ const conversationSchema = new mongoose.Schema(
     customerAuthProvider: { type: String, default: "", index: true },
     channel: {
       type: String,
-      enum: ["web", "sms", "voice", "whatsapp"],
+      enum: ["web", "sms", "voice", "whatsapp", "messenger"],
       default: "web",
     },
     messages: {
