@@ -133,6 +133,28 @@ export const api = {
       }),
   },
 
+  messengerIntegration: {
+    get: (companyId) => request(`/api/companies/${companyId}/messenger-integration`),
+    save: (companyId, payload, hasExisting) =>
+      request(`/api/companies/${companyId}/messenger-integration`, {
+        method: hasExisting ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }),
+    validate: (companyId) =>
+      request(`/api/companies/${companyId}/messenger-integration/validate`, {
+        method: "POST",
+      }),
+    subscribe: (companyId) =>
+      request(`/api/companies/${companyId}/messenger-integration/subscribe`, {
+        method: "POST",
+      }),
+    remove: (companyId) =>
+      request(`/api/companies/${companyId}/messenger-integration`, {
+        method: "DELETE",
+      }),
+  },
+
   smsIntegration: {
     get: (companyId) => request(`/api/companies/${companyId}/sms-integration`),
     save: (companyId, payload, hasExisting) =>
@@ -201,6 +223,21 @@ export const api = {
     },
     history: (companyId, sessionId) =>
       request(`/api/companies/${companyId}/chat/history/${sessionId}`),
+  },
+  sales: {
+    list: (companyId, { status = "", search = "" } = {}) => {
+      const params = new URLSearchParams();
+      if (status) params.set("status", status);
+      if (search) params.set("search", search);
+      const query = params.toString() ? `?${params.toString()}` : "";
+      return request(`/api/companies/${companyId}/sales${query}`);
+    },
+    updateStatus: (companyId, saleId, status) =>
+      request(`/api/companies/${companyId}/sales/${saleId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      }),
   },
 };
 

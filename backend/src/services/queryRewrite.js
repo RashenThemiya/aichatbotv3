@@ -20,7 +20,9 @@ Rules:
 - An introduction includes a customer's name, such as "Hi, I am Maya". Greet them by name.
 - If the message mixes small talk with a real question (e.g. "hi how do I reset password"), use support_question.
 - For support_question, fix spelling and grammar in correctedQuestion while keeping the meaning.
+- Detect English, Sinhala script, and romanized Sinhala (Singlish). Preserve the customer's language and script in correctedQuestion; never translate Sinhala or Singlish into English here.
 - reply must be one short friendly sentence for greeting, introduction, thanks, or goodbye.
+- Write social replies in the same language as the customer's latest message. For Singlish, reply in natural Sinhala script unless the customer clearly prefers English.
 - Do not answer support questions in reply; only set correctedQuestion.`;
 
 function logAnalyze(original, result, reason) {

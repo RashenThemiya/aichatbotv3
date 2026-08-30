@@ -10,6 +10,7 @@ function parseCsvEnv(value) {
 module.exports = {
   port: process.env.PORT || 3000,
   mongodbUri: process.env.MONGODB_URI || "mongodb://localhost:27017/rag_chatbot",
+  mongodbDbName: process.env.MONGODB_DB_NAME || "",
   ragServiceUrl: process.env.RAG_SERVICE_URL || "http://localhost:8000",
   uploadDir: process.env.UPLOAD_DIR || "./uploads",
   jwtSecret: process.env.JWT_SECRET || "change-this-dev-secret",
@@ -18,6 +19,11 @@ module.exports = {
   graphApiVersion: process.env.GRAPH_API_VERSION || "v20.0",
   whatsappVerifyToken: process.env.WHATSAPP_VERIFY_TOKEN,
   whatsappTokenEncryptionKey: process.env.WHATSAPP_TOKEN_ENCRYPTION_KEY,
+  messengerVerifyToken: process.env.MESSENGER_VERIFY_TOKEN,
+  messengerAppSecret: process.env.MESSENGER_APP_SECRET,
+  messengerTokenEncryptionKey:
+    process.env.MESSENGER_TOKEN_ENCRYPTION_KEY ||
+    process.env.WHATSAPP_TOKEN_ENCRYPTION_KEY,
   smsTokenEncryptionKey:
     process.env.SMS_TOKEN_ENCRYPTION_KEY || process.env.WHATSAPP_TOKEN_ENCRYPTION_KEY,
   twilioValidateWebhookSignature:

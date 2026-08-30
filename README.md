@@ -10,6 +10,7 @@ A multi-company RAG (Retrieval-Augmented Generation) customer support system. Ea
 - Web chat widget with guest mode, Google login, and website-account login
 - Persistent chat history for web, WhatsApp, and SMS users
 - WhatsApp Cloud API integration per company
+- Facebook Messenger integration per company
 - SMS chatbot integration through Twilio per company
 - Small-talk handling and query rewriting before RAG search
 - Conversation storage in MongoDB
@@ -155,6 +156,9 @@ Add these values to `backend/.env`.
 | `GRAPH_API_VERSION` | `v20.0` | Meta Graph API version |
 | `WHATSAPP_VERIFY_TOKEN` | custom verify token | Used for Meta WhatsApp webhook verification |
 | `WHATSAPP_TOKEN_ENCRYPTION_KEY` | long random secret | Encrypts company WhatsApp access tokens |
+| `MESSENGER_VERIFY_TOKEN` | custom verify token | Used for Meta Messenger webhook verification |
+| `MESSENGER_APP_SECRET` | Meta App Secret | Validates `X-Hub-Signature-256` on Messenger webhooks |
+| `MESSENGER_TOKEN_ENCRYPTION_KEY` | long random secret | Encrypts company Facebook Page access tokens; falls back to the WhatsApp encryption key |
 | `SMS_TOKEN_ENCRYPTION_KEY` | long random secret | Encrypts company Twilio Auth Tokens |
 | `PUBLIC_BACKEND_URL` | `https://api.yourdomain.com` | Public backend URL shown in integration pages and used for callbacks |
 | `TWILIO_VALIDATE_WEBHOOK_SIGNATURE` | `true` | Enables Twilio webhook signature validation |
@@ -352,6 +356,39 @@ Incoming WhatsApp messages are matched to a company by the Meta `phone_number_id
 whatsapp:<customerWaId>
 ```
 
+## Facebook Messenger integration
+
+Each company can connect one Facebook Page. Page access tokens are encrypted in MongoDB.
+
+Required backend environment variables:
+
+```env
+MESSENGER_VERIFY_TOKEN=create_a_private_verify_token
+MESSENGER_APP_SECRET=copy_from_meta_app_settings
+MESSENGER_TOKEN_ENCRYPTION_KEY=use_a_long_random_secret
+```
+
+In the admin dashboard, open **Messenger Integration**, enter the Facebook Page ID and Page access token, save, validate, and click **Subscribe Page**.
+
+Configure the Meta Messenger webhook with:
+
+```text
+Callback URL: https://your-backend-domain.com/api/messenger/webhook
+Verify token: the exact MESSENGER_VERIFY_TOKEN value
+Fields: messages, messaging_postbacks
+```
+
+Incoming users are stored with session IDs such as `messenger:<PSID>` and use the same company documents, multilingual RAG, sales capture, and conversation history as web and WhatsApp.
+
+Manual send:
+
+```bash
+curl -X POST http://localhost:3000/api/messenger/send \
+  -H "Authorization: Bearer ADMIN_JWT" \
+  -H "Content-Type: application/json" \
+  -d "{\"companyId\":\"COMPANY_ID\",\"recipientId\":\"PAGE_SCOPED_USER_ID\",\"text\":\"Hello from Messenger\"}"
+```
+
 ## SMS integration
 
 Each company can save its own Twilio Programmable Messaging credentials. The Twilio Auth Token is encrypted before it is stored in MongoDB.
@@ -439,6 +476,12 @@ sms:<customerPhoneNumber>
 | `GET` | `/api/whatsapp/webhook` | Verify Meta WhatsApp webhook |
 | `POST` | `/api/whatsapp/webhook` | Receive WhatsApp webhook messages |
 | `POST` | `/api/whatsapp/send` | Send WhatsApp text message |
+| `POST` | `/api/companies/:id/messenger-integration` | Create Messenger integration |
+| `GET/PUT/DELETE` | `/api/companies/:id/messenger-integration` | Manage Messenger integration |
+| `POST` | `/api/companies/:id/messenger-integration/validate` | Validate Page ID and Page token |
+| `POST` | `/api/companies/:id/messenger-integration/subscribe` | Subscribe the Page to message webhooks |
+| `GET/POST` | `/api/messenger/webhook` | Verify and receive Messenger webhooks |
+| `POST` | `/api/messenger/send` | Send Messenger text message |
 | `POST` | `/api/companies/:id/sms-integration` | Create SMS integration |
 | `GET/PUT/DELETE` | `/api/companies/:id/sms-integration` | Manage SMS integration |
 | `POST` | `/api/companies/:id/sms-integration/validate` | Validate SMS integration |
@@ -473,6 +516,7 @@ sms:<customerPhoneNumber>
 | Web Google | `web_google_<hash>` |
 | Web website-account | `web_external_<hash>` |
 | WhatsApp | `whatsapp:<waId>` |
+| Messenger | `messenger:<pageScopedUserId>` |
 | SMS | `sms:<phoneNumber>` |
 | Admin chat test | custom session ID or generated session ID |
 

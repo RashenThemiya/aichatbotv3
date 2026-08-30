@@ -2,6 +2,7 @@ const { getSmallTalkReply } = require("./smallTalk");
 const { analyzeUserMessage } = require("./queryRewrite");
 
 const isDev = process.env.NODE_ENV !== "production";
+const CLARIFICATION_SELECTION_PREFIX = "selected option:";
 
 function logPreprocess(original, result) {
   if (!isDev) return;
@@ -24,6 +25,15 @@ async function preprocessUserMessage(message) {
   const original = String(message || "").trim();
   if (!original) {
     return { type: "empty" };
+  }
+
+  // Suggestion buttons use this prefix to send an explicit answer to the
+  // previous clarification. Preserve it verbatim so AI intent preprocessing
+  // cannot turn the confirmed choice back into another question.
+  if (original.toLowerCase().startsWith(CLARIFICATION_SELECTION_PREFIX)) {
+    const result = { type: "support", question: original };
+    logPreprocess(original, result);
+    return result;
   }
 
   const regexReply = getSmallTalkReply(original);

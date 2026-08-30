@@ -6,6 +6,7 @@ const Conversation = require("../../models/Conversation");
 const WhatsAppIntegration = require("../../models/WhatsAppIntegration");
 const ragClient = require("../../services/ragClient");
 const { preprocessUserMessage } = require("../../services/messagePreprocessor");
+const { processSaleCaptureTurn } = require("../../services/saleCapture");
 
 function assertGraphConfig() {
   if (!config.graphApiVersion) {
@@ -147,6 +148,40 @@ async function createRagReply(incomingMessage) {
   }
 
   conversation.messages.push({ role: "user", content: question });
+
+  const saleCaptureResult = await processSaleCaptureTurn({
+    conversation,
+    message: question,
+    companyId: company._id,
+    channel: "whatsapp",
+    customer: {
+      name: incomingMessage.customerProfileName || conversation.customerName,
+      phone: incomingMessage.senderPhoneNumber || conversation.customerPhone,
+      email: conversation.customerEmail,
+    },
+  });
+
+  if (saleCaptureResult.handled) {
+    conversation.messages.push({
+      role: "assistant",
+      content: saleCaptureResult.answer,
+    });
+    await conversation.save();
+
+    return {
+      answer: saleCaptureResult.answer,
+      sources: [],
+      conversationId: conversation._id,
+      sessionId,
+      integration,
+      saleRequest: saleCaptureResult.saleRequest
+        ? {
+            id: saleCaptureResult.saleRequest._id,
+            status: saleCaptureResult.saleRequest.status,
+          }
+        : null,
+    };
+  }
 
   const preprocessed = await preprocessUserMessage(question);
 

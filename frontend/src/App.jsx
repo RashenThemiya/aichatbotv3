@@ -12,6 +12,7 @@ import {
   RefreshCcw,
   Search,
   Send,
+  ShoppingCart,
   Trash2,
   Upload,
   Users,
@@ -33,6 +34,7 @@ import {
   emptyAdminForm,
   emptyCompanyForm,
   emptyLoginForm,
+  emptyMessengerForm,
   emptySmsForm,
   emptyWhatsAppForm,
   widgetEmbedModeOptions,
@@ -134,6 +136,9 @@ export default function App() {
   const [conversations, setConversations] = useState([]);
   const [conversationSearch, setConversationSearch] = useState("");
   const [selectedConversation, setSelectedConversation] = useState(null);
+  const [sales, setSales] = useState([]);
+  const [salesSearch, setSalesSearch] = useState("");
+  const [salesStatus, setSalesStatus] = useState("");
   const [companyForm, setCompanyForm] = useState(emptyCompanyForm);
   const [showCompanyModal, setShowCompanyModal] = useState(false);
   const [editingCompany, setEditingCompany] = useState(false);
@@ -153,6 +158,9 @@ export default function App() {
   const [whatsappIntegration, setWhatsappIntegration] = useState(null);
   const [whatsappForm, setWhatsappForm] = useState(emptyWhatsAppForm);
   const [whatsappValidation, setWhatsappValidation] = useState(null);
+  const [messengerIntegration, setMessengerIntegration] = useState(null);
+  const [messengerForm, setMessengerForm] = useState(emptyMessengerForm);
+  const [messengerValidation, setMessengerValidation] = useState(null);
   const [smsIntegration, setSmsIntegration] = useState(null);
   const [smsForm, setSmsForm] = useState(emptySmsForm);
   const [smsValidation, setSmsValidation] = useState(null);
@@ -167,8 +175,10 @@ export default function App() {
     chat: false,
     widgetTest: false,
     whatsapp: false,
+    messenger: false,
     sms: false,
     conversations: false,
+    sales: false,
     auth: false,
     admins: false,
   });
@@ -188,7 +198,9 @@ export default function App() {
         { id: "dashboard", label: "Dashboard", icon: Activity },
         { id: "documents", label: "Document Management", icon: FileText },
         { id: "whatsapp", label: "WhatsApp Integration", icon: MessageSquare },
+        { id: "messenger", label: "Messenger Integration", icon: MessageSquare },
         { id: "sms", label: "SMS Integration", icon: MessageSquare },
+        { id: "sales", label: "Sales Requests", icon: ShoppingCart },
         { id: "history", label: "Chat History", icon: History },
         { id: "help", label: "Widget Help", icon: Search },
       ];
@@ -196,7 +208,9 @@ export default function App() {
     { id: "dashboard", label: "Company Dashboard", icon: Activity },
     { id: "documents", label: "Document Management", icon: FileText },
     { id: "whatsapp", label: "WhatsApp Integration", icon: MessageSquare },
+    { id: "messenger", label: "Messenger Integration", icon: MessageSquare },
     { id: "sms", label: "SMS Integration", icon: MessageSquare },
+    { id: "sales", label: "Sales Requests", icon: ShoppingCart },
     { id: "chat", label: "Chat Test", icon: MessageSquare },
     { id: "history", label: "Chat History", icon: History },
     { id: "help", label: "Widget Help", icon: Search },
@@ -278,6 +292,17 @@ export default function App() {
     if (result) setConversations(result);
   }
 
+  async function loadSales(companyId = selectedId, status = salesStatus, search = salesSearch) {
+    if (!companyId) {
+      setSales([]);
+      return;
+    }
+    const result = await runTask("sales", () =>
+      api.sales.list(companyId, { status, search })
+    );
+    if (result) setSales(result);
+  }
+
   async function loadWhatsAppIntegration(companyId = selectedId) {
     if (!companyId) {
       setWhatsappIntegration(null);
@@ -306,6 +331,37 @@ export default function App() {
       }
     } finally {
       setLoading((current) => ({ ...current, whatsapp: false }));
+    }
+  }
+
+  async function loadMessengerIntegration(companyId = selectedId) {
+    if (!companyId) {
+      setMessengerIntegration(null);
+      setMessengerForm(emptyMessengerForm);
+      setMessengerValidation(null);
+      return;
+    }
+
+    setLoading((current) => ({ ...current, messenger: true }));
+    setMessengerValidation(null);
+    try {
+      const result = await api.messengerIntegration.get(companyId);
+      const integration = Array.isArray(result) ? null : result;
+      setMessengerIntegration(integration);
+      setMessengerForm({
+        pageId: integration?.pageId || "",
+        pageAccessToken: "",
+        isActive: integration?.isActive !== false,
+      });
+    } catch (err) {
+      if (String(err.message || "").toLowerCase().includes("not found")) {
+        setMessengerIntegration(null);
+        setMessengerForm(emptyMessengerForm);
+      } else {
+        setError(err.message || "Failed to load Messenger integration");
+      }
+    } finally {
+      setLoading((current) => ({ ...current, messenger: false }));
     }
   }
 
@@ -375,10 +431,14 @@ export default function App() {
     if (selectedId) {
       loadDocuments(selectedId);
       loadConversations(selectedId);
+      loadSales(selectedId, "", "");
       loadWhatsAppIntegration(selectedId);
+      loadMessengerIntegration(selectedId);
       loadSmsIntegration(selectedId);
       setSelectedConversation(null);
       setConversationSearch("");
+      setSalesSearch("");
+      setSalesStatus("");
       setChatResult(null);
       setWidgetKeyResult(null);
       setWidgetApiKeyInput("");
@@ -421,6 +481,7 @@ export default function App() {
     setSelectedId("");
     setDocuments([]);
     setConversations([]);
+    setSales([]);
     setSelectedConversation(null);
     setWidgetKeyResult(null);
     setWidgetApiKeyInput("");
@@ -431,6 +492,9 @@ export default function App() {
     setWhatsappIntegration(null);
     setWhatsappForm(emptyWhatsAppForm);
     setWhatsappValidation(null);
+    setMessengerIntegration(null);
+    setMessengerForm(emptyMessengerForm);
+    setMessengerValidation(null);
     setSmsIntegration(null);
     setSmsForm(emptySmsForm);
     setSmsValidation(null);
@@ -527,6 +591,7 @@ export default function App() {
     setActiveSection("dashboard");
     setDocuments([]);
     setConversations([]);
+    setSales([]);
     setSelectedConversation(null);
     setChatResult(null);
     setWidgetKeyResult(null);
@@ -538,6 +603,9 @@ export default function App() {
     setWhatsappIntegration(null);
     setWhatsappForm(emptyWhatsAppForm);
     setWhatsappValidation(null);
+    setMessengerIntegration(null);
+    setMessengerForm(emptyMessengerForm);
+    setMessengerValidation(null);
     setSmsIntegration(null);
     setSmsForm(emptySmsForm);
     setSmsValidation(null);
@@ -915,6 +983,77 @@ ${widgetScriptSrc()}`;
     }
   }
 
+  async function handleSaveMessengerIntegration(event) {
+    event.preventDefault();
+    if (!selectedCompany) return;
+
+    const pageId = messengerForm.pageId.trim();
+    const pageAccessToken = messengerForm.pageAccessToken.trim();
+    if (!pageId) {
+      setError("Facebook Page ID is required");
+      return;
+    }
+    if (!messengerIntegration && !pageAccessToken) {
+      setError("Page access token is required when creating a Messenger integration");
+      return;
+    }
+
+    const payload = { pageId, isActive: messengerForm.isActive };
+    if (pageAccessToken) payload.pageAccessToken = pageAccessToken;
+    const result = await runTask(
+      "messenger",
+      () => api.messengerIntegration.save(
+        selectedCompany._id,
+        payload,
+        Boolean(messengerIntegration)
+      ),
+      messengerIntegration ? "Messenger integration updated" : "Messenger integration saved"
+    );
+    if (result) {
+      setMessengerIntegration(result);
+      setMessengerForm({
+        pageId: result.pageId || pageId,
+        pageAccessToken: "",
+        isActive: result.isActive !== false,
+      });
+      setMessengerValidation(null);
+    }
+  }
+
+  async function handleValidateMessengerIntegration() {
+    if (!selectedCompany) return;
+    const result = await runTask(
+      "messenger",
+      () => api.messengerIntegration.validate(selectedCompany._id),
+      "Messenger integration validated"
+    );
+    if (result) setMessengerValidation(result);
+  }
+
+  async function handleSubscribeMessengerPage() {
+    if (!selectedCompany) return;
+    await runTask(
+      "messenger",
+      () => api.messengerIntegration.subscribe(selectedCompany._id),
+      "Facebook Page subscribed to Messenger messages"
+    );
+  }
+
+  async function handleDeleteMessengerIntegration() {
+    if (!selectedCompany || !messengerIntegration) return;
+    if (!window.confirm("Delete this Messenger integration?")) return;
+    const result = await runTask(
+      "messenger",
+      () => api.messengerIntegration.remove(selectedCompany._id),
+      "Messenger integration deleted"
+    );
+    if (result) {
+      setMessengerIntegration(null);
+      setMessengerForm(emptyMessengerForm);
+      setMessengerValidation(null);
+    }
+  }
+
 
 
   async function handleSaveSmsIntegration(event) {
@@ -1220,6 +1359,31 @@ ${widgetScriptSrc()}`;
       api.chat.history(selectedCompany._id, sessionId)
     );
     if (result) setSelectedConversation(result);
+  }
+
+  async function handleSalesSearch(event) {
+    event.preventDefault();
+    await loadSales(selectedId, salesStatus, salesSearch.trim());
+  }
+
+  async function handleClearSalesFilters() {
+    setSalesSearch("");
+    setSalesStatus("");
+    await loadSales(selectedId, "", "");
+  }
+
+  async function handleUpdateSaleStatus(saleId, status) {
+    if (!selectedCompany || !saleId) return;
+    const result = await runTask(
+      "sales",
+      () => api.sales.updateStatus(selectedCompany._id, saleId, status),
+      "Sale status updated"
+    );
+    if (result) {
+      setSales((current) =>
+        current.map((sale) => (sale._id === saleId ? { ...sale, status: result.status } : sale))
+      );
+    }
   }
 
   async function handleCreateAdmin(event) {
@@ -2151,6 +2315,164 @@ ${widgetScriptSrc()}`;
 
 
 
+              {activeSection === "messenger" && (
+                <section className="bg-white border rounded border-slate-200">
+                  <div className="flex flex-col gap-3 px-4 py-3 border-b border-slate-200 md:flex-row md:items-center md:justify-between">
+                    <div className="flex items-center gap-2">
+                      <MessageSquare size={18} />
+                      <h2 className="font-semibold text-slate-950">Facebook Messenger Integration</h2>
+                      {messengerIntegration && (
+                        <StatusBadge status={messengerIntegration.isActive ? "active" : "inactive"} />
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <IconButton title="Refresh Messenger integration" onClick={() => loadMessengerIntegration()}>
+                        <RefreshCcw size={16} />
+                      </IconButton>
+                      <SecondaryButton
+                        onClick={handleValidateMessengerIntegration}
+                        disabled={!messengerIntegration || loading.messenger}
+                      >
+                        {loading.messenger ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />}
+                        Validate
+                      </SecondaryButton>
+                      <SecondaryButton
+                        onClick={handleSubscribeMessengerPage}
+                        disabled={!messengerIntegration || loading.messenger}
+                      >
+                        Subscribe Page
+                      </SecondaryButton>
+                      {messengerIntegration && (
+                        <SecondaryButton
+                          className="text-rose-700 hover:bg-rose-50"
+                          onClick={handleDeleteMessengerIntegration}
+                          disabled={loading.messenger}
+                        >
+                          <Trash2 size={16} />
+                          Delete
+                        </SecondaryButton>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 p-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+                    <form className="space-y-4" onSubmit={handleSaveMessengerIntegration}>
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <Field label="Facebook Page ID">
+                          <TextInput
+                            value={messengerForm.pageId}
+                            onChange={(event) =>
+                              setMessengerForm((current) => ({
+                                ...current,
+                                pageId: event.target.value,
+                              }))
+                            }
+                            placeholder="123456789012345"
+                            required
+                          />
+                        </Field>
+                        <Field label="Status">
+                          <label className="flex items-center h-10 gap-3 px-3 text-sm bg-white border rounded border-slate-200 text-slate-700">
+                            <input
+                              type="checkbox"
+                              className="w-4 h-4 rounded border-slate-300"
+                              checked={messengerForm.isActive}
+                              onChange={(event) =>
+                                setMessengerForm((current) => ({
+                                  ...current,
+                                  isActive: event.target.checked,
+                                }))
+                              }
+                            />
+                            Active for this company
+                          </label>
+                        </Field>
+                      </div>
+
+                      <Field label={messengerIntegration ? "New Page access token optional" : "Page access token"}>
+                        <TextArea
+                          value={messengerForm.pageAccessToken}
+                          onChange={(event) =>
+                            setMessengerForm((current) => ({
+                              ...current,
+                              pageAccessToken: event.target.value,
+                            }))
+                          }
+                          placeholder={
+                            messengerIntegration
+                              ? "Paste a new Page access token only when rotating"
+                              : "Paste the Meta Page access token"
+                          }
+                          required={!messengerIntegration}
+                        />
+                      </Field>
+
+                      <div className="flex flex-wrap gap-2">
+                        <PrimaryButton type="submit" disabled={loading.messenger}>
+                          {loading.messenger ? <Loader2 className="animate-spin" size={16} /> : <CheckCircle2 size={16} />}
+                          {messengerIntegration ? "Update Integration" : "Save Integration"}
+                        </PrimaryButton>
+                        <SecondaryButton
+                          onClick={() => {
+                            setMessengerForm({
+                              pageId: messengerIntegration?.pageId || "",
+                              pageAccessToken: "",
+                              isActive: messengerIntegration?.isActive !== false,
+                            });
+                            setMessengerValidation(null);
+                          }}
+                        >
+                          Reset
+                        </SecondaryButton>
+                      </div>
+                    </form>
+
+                    <aside className="space-y-3">
+                      <div className="p-4 border rounded border-slate-200 bg-slate-50">
+                        <div className="text-sm font-semibold text-slate-900">Messenger setup</div>
+                        <dl className="mt-3 space-y-3 text-sm">
+                          <div>
+                            <dt className="text-xs font-semibold tracking-wide uppercase text-slate-500">Page</dt>
+                            <dd className="mt-1 break-all text-slate-800">
+                              {messengerIntegration?.pageName || messengerIntegration?.pageId || "Not configured"}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs font-semibold tracking-wide uppercase text-slate-500">Token preview</dt>
+                            <dd className="mt-1 text-slate-800">
+                              {messengerIntegration?.pageAccessTokenLast4
+                                ? `Ends with ${messengerIntegration.pageAccessTokenLast4}`
+                                : "Not saved"}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs font-semibold tracking-wide uppercase text-slate-500">Meta callback URL</dt>
+                            <dd className="mt-1 break-all text-slate-800">{`${api.baseUrl}/api/messenger/webhook`}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs font-semibold tracking-wide uppercase text-slate-500">Webhook fields</dt>
+                            <dd className="mt-1 text-slate-800">messages, messaging_postbacks</dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs font-semibold tracking-wide uppercase text-slate-500">Updated</dt>
+                            <dd className="mt-1 text-slate-800">{formatDate(messengerIntegration?.updatedAt)}</dd>
+                          </div>
+                        </dl>
+                      </div>
+
+                      {messengerValidation && (
+                        <div className="p-4 text-sm border rounded border-emerald-200 bg-emerald-50 text-emerald-800">
+                          <div className="font-semibold">Validation passed</div>
+                          <div className="mt-2 text-xs leading-5">
+                            {messengerValidation.metaPage?.name || messengerValidation.metaPage?.id || messengerValidation.pageId}
+                          </div>
+                        </div>
+                      )}
+                    </aside>
+                  </div>
+                </section>
+              )}
+
               {activeSection === "sms" && (
                 <section className="bg-white border rounded border-slate-200">
                   <div className="flex flex-col gap-3 px-4 py-3 border-b border-slate-200 md:flex-row md:items-center md:justify-between">
@@ -2813,6 +3135,104 @@ ${widgetScriptSrc()}`;
                   </div>
                 </div>
               </section>
+              )}
+
+              {activeSection === "sales" && (
+                <section className="bg-white border rounded border-slate-200">
+                  <div className="flex flex-col gap-3 px-4 py-3 border-b border-slate-200 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="flex items-center gap-2">
+                      <ShoppingCart size={18} />
+                      <h2 className="font-semibold text-slate-950">Sales Requests</h2>
+                    </div>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <form className="flex min-w-0 gap-2" onSubmit={handleSalesSearch}>
+                        <select
+                          className="h-9 rounded border border-slate-200 bg-white px-3 text-sm text-slate-900"
+                          value={salesStatus}
+                          onChange={(event) => setSalesStatus(event.target.value)}
+                        >
+                          <option value="">All status</option>
+                          <option value="new">new</option>
+                          <option value="contacted">contacted</option>
+                          <option value="confirmed">confirmed</option>
+                          <option value="completed">completed</option>
+                          <option value="cancelled">cancelled</option>
+                        </select>
+                        <input
+                          className="h-9 min-w-0 rounded border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none sm:w-72"
+                          value={salesSearch}
+                          onChange={(event) => setSalesSearch(event.target.value)}
+                          placeholder="Search name, phone, item"
+                        />
+                        <SecondaryButton type="submit" disabled={loading.sales}>
+                          Search
+                        </SecondaryButton>
+                        {(salesSearch.trim() || salesStatus) && (
+                          <SecondaryButton type="button" onClick={handleClearSalesFilters}>
+                            Clear
+                          </SecondaryButton>
+                        )}
+                      </form>
+                      <IconButton title="Refresh sales" onClick={() => loadSales()}>
+                        <RefreshCcw size={16} />
+                      </IconButton>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full text-sm divide-y divide-slate-200">
+                      <thead className="text-xs font-semibold tracking-wide text-left uppercase bg-slate-50 text-slate-500">
+                        <tr>
+                          <th className="px-4 py-3">Customer</th>
+                          <th className="px-4 py-3">Request</th>
+                          <th className="px-4 py-3">Location</th>
+                          <th className="px-4 py-3">Channel</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3">Created</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {sales.length === 0 ? (
+                          <tr>
+                            <td className="px-4 py-8 text-center text-slate-500" colSpan={6}>
+                              No sales requests yet.
+                            </td>
+                          </tr>
+                        ) : (
+                          sales.map((sale) => (
+                            <tr key={sale._id}>
+                              <td className="px-4 py-3">
+                                <div className="font-semibold text-slate-900">{sale.customerName || "-"}</div>
+                                <div className="text-xs text-slate-500">{sale.customerPhone || sale.customerEmail || "-"}</div>
+                              </td>
+                              <td className="px-4 py-3">
+                                <div className="font-medium text-slate-900">{sale.requestedItem}</div>
+                                <div className="text-xs text-slate-500">Qty: {sale.quantity}</div>
+                                {sale.note && <div className="mt-1 text-xs text-slate-500">Note: {sale.note}</div>}
+                              </td>
+                              <td className="px-4 py-3 text-slate-600">{sale.deliveryLocation}</td>
+                              <td className="px-4 py-3 text-slate-600">{sale.channel}</td>
+                              <td className="px-4 py-3">
+                                <select
+                                  className="h-8 rounded border border-slate-200 bg-white px-2 text-xs text-slate-900"
+                                  value={sale.status}
+                                  onChange={(event) => handleUpdateSaleStatus(sale._id, event.target.value)}
+                                  disabled={loading.sales}
+                                >
+                                  <option value="new">new</option>
+                                  <option value="contacted">contacted</option>
+                                  <option value="confirmed">confirmed</option>
+                                  <option value="completed">completed</option>
+                                  <option value="cancelled">cancelled</option>
+                                </select>
+                              </td>
+                              <td className="px-4 py-3 text-slate-600">{formatDate(sale.createdAt)}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
               )}
 
               {activeSection === "help" && (
